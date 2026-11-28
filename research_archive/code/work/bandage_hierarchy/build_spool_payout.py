@@ -9,7 +9,7 @@ SOURCE = OUT / 'joint_dual_g1_pinchtab_extended20mm_reinforced_hem.xml'
 TARGET = OUT / 'joint_dual_g1_wound_spool.xml'
 
 
-def build(world_frame=True):
+def build(world_frame=True, drum_turns=2):
     root = ET.parse(SOURCE).getroot()
     world = root.find('worldbody')
     spool = world.find("body[@name='bandage_spool']")
@@ -32,7 +32,7 @@ def build(world_frame=True):
     strip = world.find('flexcomp')
     world.remove(strip)
     drum.append(strip)
-    theta = np.linspace(0., 4*np.pi, 97)
+    theta = np.linspace(0., 2*np.pi*drum_turns, 48*drum_turns+1)
     radius = .0205 + .003 * theta/(2*np.pi)
     xy = radius[:, None] * np.stack((np.cos(theta), np.sin(theta)), axis=1)
     xy = np.vstack((xy, xy[-1]+np.arange(1,13)[:,None]*np.array([0,.003])))
