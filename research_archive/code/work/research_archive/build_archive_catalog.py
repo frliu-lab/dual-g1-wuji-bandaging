@@ -440,6 +440,10 @@ SELECTED += ['bandage_v0/joint_dual_g1_wound_spool.xml','bandage_v0/spool_payout
              'bandage_v0/spool_orbit_world_frame_gravity_release_overlap_bench.json',
              'bandage_v0/spool_orbit_world_frame_gravity_release_overlap_clasp_bench.json',
              'bandage_v0/dual_spool_orbit_reach.json',
+             'bandage_v0/dual_spool_pose_clearance.json',
+             'bandage_v0/dual_spool_axial_two_arm_clearance.json',
+             'bandage_v0/spool_orbit_world_frame_gravity_release_overlap_clasp_row87_fit_bench.json',
+             'bandage_v0/spool_orbit_world_frame_gravity_release_overlap_clasp_row87_fit_firm_bench.json',
              'bandage_v0/spool_orbit_bench.json','bandage_v0/joint_dual_g1_pinchtab_extended20mm_reinforced_hem.xml',
              'bandage_v0/joint_bandage_reinforced_hem_build.json',
              'bandage_v0/joint_b_reinforced_hem_static_grasp_screen.json']

@@ -11,6 +11,8 @@ parser.add_argument('--gravity', action='store_true', help='Horizontal mandrel, 
 parser.add_argument('--release-tail', action='store_true', help='Remove the two start fixtures after the winding motion')
 parser.add_argument('--overlap', action='store_true', help='Three drum turns and 1.4 orbital turns for overlap')
 parser.add_argument('--clasp', action='store_true', help='Test an ideal clasp on material row 87 under load')
+parser.add_argument('--clasp-row', type=int, default=87)
+parser.add_argument('--firm-strip', action='store_true', help='Sensitivity test with a lower compliance edge model')
 args = parser.parse_args()
 if args.clasp and not (args.overlap and args.release_tail):
     parser.error('--clasp requires --overlap and --release-tail')
@@ -30,6 +32,8 @@ ET.SubElement(world,'geom',name='mandrel',type='cylinder',
               pos=f'{center[0]} {center[1]} 0',size='.048 .04')
 eq = ET.SubElement(root,'equality')
 strip = spool.find('.//flexcomp')
+if args.firm_strip:
+    strip.find('edge').attrib.update(solref='.002 1',solimp='.999 .9999 .0001')
 drum = spool.find("body[@name='payout_drum']")
 drum.remove(strip)
 world.append(strip)
@@ -40,7 +44,11 @@ for vertex in (0,1):
 for vertex in (len(points)-2,len(points)-1):
     ET.SubElement(eq,'connect',body1=f'joint_bandage_strip_{vertex}',anchor='0 0 0',
                   solref='.003 1',solimp='.99 .999 .0001')
-clasp_row = 87
+clasp_row = args.clasp_row
+if not 1 <= clasp_row < len(points)//2:
+    parser.error('clasp row outside material')
+rest_line = points.reshape(-1,2,3)[::-1].mean(axis=1)
+loop_rest = np.linalg.norm(np.diff(rest_line[:clasp_row+1],axis=0),axis=1).sum()
 if args.clasp:
     for vertex in (len(points)-2,len(points)-1):
         ET.SubElement(eq,'connect',body1=f'joint_bandage_strip_{vertex}',
@@ -79,15 +87,22 @@ for step in range(3500 if args.release_tail else 3000):
         turns = float((theta[-1]-theta[0])/(2*np.pi)) if count>1 else 0.
         cloth = d.flexvert_xpos.reshape(-1,2,3)[::-1]
         seam_distances = np.linalg.norm(cloth[48:]-cloth[0],axis=2).max(axis=1)
+        loop_angle = np.unwrap(np.arctan2(delta[:clasp_row+1,1],delta[:clasp_row+1,0]))
         samples.append(dict(time_s=float(d.time), contiguous_turns=turns, contiguous_rows=count,
+                            loop_winding_turns=float((loop_angle[-1]-loop_angle[0])/(2*np.pi)),
+                            loop_max_radial_gap_mm=float((radii[:clasp_row+1].max()-.048)*1000),
+                            loop_max_axial_mm=float(abs(line[:clasp_row+1,2]).max()*1000),
                             nearest_remote_row=int(np.argmin(seam_distances))+48,
                             overlap_gap_mm=float(seam_distances.min()*1000),
                             tail_error_mm=float(1000*np.linalg.norm(line[0]-tail))))
 report=dict(scope='World-frame cloth, prescribed circular handle motion, mandrel bench',
+            loop_rest_length_m=float(loop_rest), nominal_contact_circumference_m=float(2*np.pi*.049),
             ideal_clasp_engaged_s=engaged, final_constraints_active=d.eq_active.tolist(),
             gravity_m_s2=m.opt.gravity.tolist(), tail_release_s=2.5 if args.release_tail else None,
             samples=samples,warnings=d.warning.number.tolist())
 suffix = ('_gravity' if args.gravity else '') + ('_release' if args.release_tail else '') + ('_overlap' if args.overlap else '')
 suffix += '_clasp' if args.clasp else ''
+suffix += f'_row{clasp_row}_fit' if args.clasp else ''
+suffix += '_firm' if args.firm_strip else ''
 (OUT/f'spool_orbit_world_frame{suffix}_bench.json').write_text(json.dumps(report,indent=2)+'\n')
 print(json.dumps(report))

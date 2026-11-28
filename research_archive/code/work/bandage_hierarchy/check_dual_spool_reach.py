@@ -2,8 +2,16 @@
 import json
 import mujoco
 import numpy as np
+import argparse
+from scipy.spatial.transform import Rotation
 from build_spool_payout import OUT, TARGET, SOURCE
 
+parser = argparse.ArgumentParser()
+parser.add_argument('--pose-clearance', action='store_true')
+parser.add_argument('--axial-grasp', action='store_true', help='Preserve spool centre and axis, and keep B-right wrist at its support pose')
+args = parser.parse_args()
+if args.axial_grasp and not args.pose_clearance:
+    parser.error('--axial-grasp requires --pose-clearance')
 m = mujoco.MjModel.from_xml_path(str(TARGET))
 old = mujoco.MjModel.from_xml_path(str(SOURCE))
 d = mujoco.MjData(m)
@@ -28,6 +36,11 @@ center = d.geom('manikin_forearm').xpos.copy()
 joints = [j for j in range(m.njnt) if m.joint(j).name.startswith('g1_b/left_')
           and any(s in m.joint(j).name for s in ('shoulder','elbow','wrist'))]
 assert len(joints)==7
+other = m.body('g1_b/wuji_right/r_wrist').id
+other_pos, other_rot = d.xpos[other].copy(), d.xmat[other].reshape(3,3).copy()
+if args.axial_grasp:
+    joints.extend(j for j in range(m.njnt) if m.joint(j).name.startswith('g1_b/right_')
+                  and any(s in m.joint(j).name for s in ('shoulder','elbow','wrist')))
 qa,va = m.jnt_qposadr[joints],m.jnt_dofadr[joints]
 neutral = d.qpos.copy()
 samples = []
@@ -49,12 +62,49 @@ for orientation, shift in ((sign, dist) for sign in (1,-1) for dist in (0.,.08,.
             mujoco.mj_kinematics(m,d)
             mujoco.mj_comPos(m,d)
             err = target-d.xpos[wrist]
-            if np.linalg.norm(err)<.001:
+            if not args.pose_clearance and np.linalg.norm(err)<.001:
                 break
             jac = np.zeros((3,m.nv))
-            mujoco.mj_jacBody(m,d,jac,None,wrist)
+            angular = np.zeros_like(jac)
+            mujoco.mj_jacBody(m,d,jac,angular,wrist)
             J = jac[:,va]
-            step = J.T@np.linalg.solve(J@J.T+np.eye(3)*.0004,err)
+            if args.pose_clearance:
+                angular_error = Rotation.from_matrix(rot@relative_rotation@d.xmat[wrist].reshape(3,3).T).as_rotvec()
+                J = np.vstack((J,.10*angular[:,va]))
+                err = np.r_[err,.10*angular_error]
+                if args.axial_grasp:
+                    S = d.xmat[wrist].reshape(3,3)@relative_rotation.T
+                    lever = S@offset
+                    spool_err = target-wrist_offset-(d.xpos[wrist]-lever)
+                    spin = angular[:,va]
+                    J = np.vstack((jac[:,va]-np.cross(spin.T,lever).T,
+                                   .12*np.cross(spin.T,S[:,2]).T))
+                    err = np.r_[spool_err,.12*(z-S[:,2])]
+                    mujoco.mj_jacBody(m,d,jac,angular,other)
+                    J = np.vstack((J,jac[:,va],.1*angular[:,va]))
+                    err = np.r_[err,other_pos-d.xpos[other],
+                                .1*Rotation.from_matrix(other_rot@d.xmat[other].reshape(3,3).T).as_rotvec()]
+                mujoco.mj_collision(m,d)
+                rows, gaps = [], []
+                for c in d.contact:
+                    if min(c.geom)<0 or c.dist>=0:
+                        continue
+                    bodies = m.geom_bodyid[c.geom]
+                    names = [m.body(b).name for b in bodies]
+                    if not (any(n.startswith('g1_b/') for n in names) and
+                            any(n.startswith(('training_','g1_a/')) for n in names)):
+                        continue
+                    j1,j2 = np.zeros_like(jac),np.zeros_like(jac)
+                    mujoco.mj_jac(m,d,j1,None,c.pos,bodies[0])
+                    mujoco.mj_jac(m,d,j2,None,c.pos,bodies[1])
+                    row = c.frame[:3]@(j2-j1)[:,va]
+                    if np.linalg.norm(row)>.0001:
+                        rows.append(3*row)
+                        gaps.append(3*(.001-c.dist))
+                if rows:
+                    J = np.vstack((J,rows))
+                    err = np.r_[err,gaps]
+            step = np.linalg.solve(J.T@J+np.eye(len(va))*.0004,J.T@err)
             d.qpos[qa] = np.clip(d.qpos[qa]+np.clip(step,-.1,.1),*m.jnt_range[joints].T)
         mujoco.mj_forward(m,d)
         R = (rot@relative_rotation).T@d.xmat[wrist].reshape(3,3)
@@ -66,13 +116,22 @@ for orientation, shift in ((sign, dist) for sign in (1,-1) for dist in (0.,.08,.
             if any(n.startswith('g1_b/') for n in names) and any(
                     n.startswith(('g1_a/','training_')) for n in names):
                 penetration=max(penetration,-c.dist)
+        S = d.xmat[wrist].reshape(3,3)@relative_rotation.T
         samples.append(dict(axis_sign=orientation,base_shift_m=shift,angle_rad=float(angle),
+                            inferred_spool_error_mm=float(1000*np.linalg.norm(target-wrist_offset-d.xpos[wrist]+S@offset)),
+                            spool_axis_error_deg=float(np.degrees(np.arccos(np.clip(z@S[:,2],-1,1)))),
+                            other_wrist_drift_mm=float(1000*np.linalg.norm(other_pos-d.xpos[other])),
                             wrist_rotation_error_deg=float(np.degrees(np.arccos(np.clip((np.trace(R)-1)/2,-1,1)))),
                             b_vs_a_or_manikin_penetration_mm=float(penetration*1000),
                             wrist_error_mm=float(np.linalg.norm(target-d.xpos[wrist])*1000)))
 report=dict(scope='Position-only IK, fixed robot bases, spool posture assumed, no grasp or collision verification',
             samples=samples,initial_spool_to_wrist_offset_m=offset.tolist())
-(OUT/'dual_spool_orbit_reach.json').write_text(json.dumps(report,indent=2)+'\n')
+if args.pose_clearance:
+    report['scope']='Fixed-base B-left arm pose IK with active contact separation, kinematic waypoints only'
+filename = 'dual_spool_pose_clearance.json' if args.pose_clearance else 'dual_spool_orbit_reach.json'
+if args.axial_grasp:
+    filename = 'dual_spool_axial_two_arm_clearance.json'
+(OUT/filename).write_text(json.dumps(report,indent=2)+'\n')
 for sign, shift in sorted({(s['axis_sign'],s['base_shift_m']) for s in samples}):
     errors=[s['wrist_error_mm'] for s in samples if (s['axis_sign'],s['base_shift_m'])==(sign,shift)]
     print(sign, shift, max(errors),sum(e<=3 for e in errors),len(errors))
