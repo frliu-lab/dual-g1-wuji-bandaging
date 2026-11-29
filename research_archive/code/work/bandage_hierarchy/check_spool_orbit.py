@@ -13,9 +13,18 @@ parser.add_argument('--overlap', action='store_true', help='Three drum turns and
 parser.add_argument('--clasp', action='store_true', help='Test an ideal clasp on material row 87 under load')
 parser.add_argument('--clasp-row', type=int, default=87)
 parser.add_argument('--firm-strip', action='store_true', help='Sensitivity test with a lower compliance edge model')
+parser.add_argument('--precut', action='store_true', help='Split strip beside the clasp and disconnect the waste strip on release')
+parser.add_argument('--pinch-assist', action='store_true', help='Bench-only opposed load on overlapping edges before clasp closure')
+parser.add_argument('--withdraw', action='store_true', help='Withdraw the detached roll and evaluate five seconds of free hold')
 args = parser.parse_args()
 if args.clasp and not (args.overlap and args.release_tail):
     parser.error('--clasp requires --overlap and --release-tail')
+if args.precut and not args.clasp:
+    parser.error('--precut requires --clasp')
+if args.pinch_assist and not args.clasp:
+    parser.error('--pinch-assist requires --clasp')
+if args.withdraw and not args.precut:
+    parser.error('--withdraw requires --precut')
 
 spool = build(world_frame=False, drum_turns=3 if args.overlap else 2).find(".//body[@name='bandage_spool']")
 spool.remove(spool.find('freejoint'))
@@ -55,37 +64,90 @@ if args.clasp:
                       body2=f'joint_bandage_strip_{vertex-2*clasp_row}',anchor='0 0 0',
                       active='false',solref='.003 1',solimp='.99 .999 .0001')
 m = mujoco.MjModel.from_xml_string(ET.tostring(root,encoding='unicode'))
+if args.precut:
+    # Duplicate one material row. Connect both ends during winding, then let
+    # the remnant stay on the core when the clasped band separates.
+    cut = len(points)//2 - 1 - 89
+    if clasp_row >= 89:
+        parser.error('Clasp must lie on the retained 89-row length')
+    if cut < 1:
+        parser.error('Insufficient material before clasp')
+    import copy
+    remnant = copy.deepcopy(strip)
+    remnant.set('name','roll_remnant')
+    world.append(remnant)
+    for mesh, pts in ((remnant,points[:2*cut+2]),(strip,points[2*cut:])):
+        mesh.set('point',' '.join(str(v) for v in pts.flat))
+        mesh.set('mass',str(float(strip.get('mass'))*(len(pts)-2)/(len(points)-2)))
+        mesh.set('element',' '.join(str(v) for i in range(len(pts)//2-1)
+                 for v in (2*i,2*i+1,2*i+2,2*i+1,2*i+3,2*i+2)))
+    for link in eq:
+        for attr in ('body1','body2'):
+            name = link.get(attr,'')
+            if name.startswith('joint_bandage_strip_'):
+                idx = int(name.rsplit('_',1)[1])
+                link.set(attr,f'roll_remnant_{idx}' if idx<2*cut else f'joint_bandage_strip_{idx-2*cut}')
+    for side in (0,1):
+        ET.SubElement(eq,'connect',body1=f'joint_bandage_strip_{side}',body2=f'roll_remnant_{2*cut+side}',
+                      anchor='0 0 0',solref='.003 1',solimp='.99 .999 .0001')
+    m = mujoco.MjModel.from_xml_string(ET.tostring(root,encoding='unicode'))
+flex_id=mujoco.mj_name2id(m,mujoco.mjtObj.mjOBJ_FLEX,'joint_bandage_strip')
+fabric=slice(m.flex_vertadr[flex_id],m.flex_vertadr[flex_id]+m.flex_vertnum[flex_id])
 if args.clasp:
     m.eq_data[4:6,:6] = 0.  # Capture the vertex centres when the overlap reaches them.
 d = mujoco.MjData(m)
 samples = []
 engaged = None
-for step in range(3500 if args.release_tail else 3000):
+hold_gap = 0.
+hold_winding_error = 0.
+for step in range(8000 if args.withdraw else 3500 if args.release_tail else 3000):
+    if args.pinch_assist:
+        d.xfrc_applied[:] = 0.
     if args.clasp and engaged is None and 1500 <= step < 2500:
-        rows = d.flexvert_xpos.reshape(-1,2,3)[::-1]
+        rows = d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1]
         delta = rows[:clasp_row+1].mean(axis=1)[:,:2]-center
         arc = np.unwrap(np.arctan2(delta[:,1],delta[:,0]))
+        if args.pinch_assist and arc[-1]-arc[0] > 1.9*np.pi:
+            diff = rows[0]-rows[clasp_row]
+            if np.linalg.norm(diff,axis=1).max() <= .014:
+                bodies=m.flex_vertbodyid[fabric].reshape(-1,2)[::-1]
+                for side in (0,1):
+                    force=diff[side]*min(80.,.4/max(np.linalg.norm(diff[side]),1.e-9))
+                    d.xfrc_applied[bodies[clasp_row,side],:3] = force
+                    d.xfrc_applied[bodies[0,side],:3] = -force
         if arc[-1]-arc[0] > 1.9*np.pi and np.linalg.norm(rows[0]-rows[clasp_row],axis=1).max() <= .003:
             d.eq_active[4:6] = 1
             engaged = float(d.time)
     if args.release_tail and step == 2500:
         d.eq_active[2:4] = 0
         if args.clasp:
-            d.eq_active[:2] = 0
+            if args.precut:
+                d.eq_active[6:8] = 0
+            else:
+                d.eq_active[:2] = 0
     u = min(step/2500.,1.)
     angle = 2*np.pi*u*u*(3-2*u)*(1.4 if args.overlap else 1.)
     rot = np.array([[np.cos(angle),-np.sin(angle)],[np.sin(angle),np.cos(angle)]])
     d.mocap_pos[0,:2] = center - rot@center
+    if args.withdraw and step>=2500:
+        progress=min((step-2500)/500.,1.)
+        d.mocap_pos[0,:2] -= .20*(rot@center)/np.linalg.norm(center)*progress**2*(3-2*progress)
     mujoco.mj_step(m,d)
+    if args.withdraw and step>=3000:
+        loop=d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1][:clasp_row+1].mean(axis=1)
+        delta=loop[:,:2]-center
+        hold_gap=max(hold_gap,float(np.max(np.abs(np.linalg.norm(delta,axis=1)-.048))))
+        theta=np.unwrap(np.arctan2(delta[:,1],delta[:,0]))
+        hold_winding_error=max(hold_winding_error,abs((theta[-1]-theta[0])/(2*np.pi)-1))
     if (step+1)%250 == 0:
-        line = d.flexvert_xpos.reshape(-1,2,3).mean(axis=1)[::-1]
+        line = d.flexvert_xpos[fabric].reshape(-1,2,3).mean(axis=1)[::-1]
         delta = line[:,:2]-center
         radii = np.linalg.norm(delta,axis=1)
         off = np.flatnonzero((radii > .053)|(radii < .045)|(abs(line[:,2])>.04))
         count = int(off[0]) if len(off) else len(line)
         theta = np.unwrap(np.arctan2(delta[:count,1],delta[:count,0]))
         turns = float((theta[-1]-theta[0])/(2*np.pi)) if count>1 else 0.
-        cloth = d.flexvert_xpos.reshape(-1,2,3)[::-1]
+        cloth = d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1]
         seam_distances = np.linalg.norm(cloth[48:]-cloth[0],axis=2).max(axis=1)
         loop_angle = np.unwrap(np.arctan2(delta[:clasp_row+1,1],delta[:clasp_row+1,0]))
         samples.append(dict(time_s=float(d.time), contiguous_turns=turns, contiguous_rows=count,
@@ -104,5 +166,11 @@ suffix = ('_gravity' if args.gravity else '') + ('_release' if args.release_tail
 suffix += '_clasp' if args.clasp else ''
 suffix += f'_row{clasp_row}_fit' if args.clasp else ''
 suffix += '_firm' if args.firm_strip else ''
+suffix += '_precut' if args.precut else ''
+suffix += '_pinch' if args.pinch_assist else ''
+if args.withdraw:
+    suffix += '_withdraw'
+    report.update(free_hold_duration_s=5.,free_hold_max_abs_radial_gap_mm=hold_gap*1000,
+                  free_hold_max_winding_error_turns=hold_winding_error)
 (OUT/f'spool_orbit_world_frame{suffix}_bench.json').write_text(json.dumps(report,indent=2)+'\n')
 print(json.dumps(report))

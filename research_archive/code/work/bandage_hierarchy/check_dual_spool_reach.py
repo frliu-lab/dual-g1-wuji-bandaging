@@ -4,14 +4,20 @@ import mujoco
 import numpy as np
 import argparse
 from scipy.spatial.transform import Rotation
+from scipy.optimize import lsq_linear
 from build_spool_payout import OUT, TARGET, SOURCE
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--pose-clearance', action='store_true')
 parser.add_argument('--axial-grasp', action='store_true', help='Preserve spool centre and axis, and keep B-right wrist at its support pose')
+parser.add_argument('--bounded-waist', action='store_true', help='Coordinate waist and both arms with joint bounds inside the least-squares solve')
+parser.add_argument('--lateral-stance', action='store_true', help='Screen lateral foot placements around the forward stance')
+parser.add_argument('--yaw-stance', action='store_true', help='Screen six standing headings at the forward stance')
 args = parser.parse_args()
 if args.axial_grasp and not args.pose_clearance:
     parser.error('--axial-grasp requires --pose-clearance')
+if args.bounded_waist and not args.axial_grasp:
+    parser.error('--bounded-waist requires --axial-grasp')
 m = mujoco.MjModel.from_xml_path(str(TARGET))
 old = mujoco.MjModel.from_xml_path(str(SOURCE))
 d = mujoco.MjData(m)
@@ -42,12 +48,21 @@ if args.axial_grasp:
     joints.extend(j for j in range(m.njnt) if m.joint(j).name.startswith('g1_b/right_')
                   and any(s in m.joint(j).name for s in ('shoulder','elbow','wrist')))
 qa,va = m.jnt_qposadr[joints],m.jnt_dofadr[joints]
+if args.bounded_waist:
+    joints.extend(j for j in range(m.njnt) if m.joint(j).name.startswith('g1_b/waist_'))
+    qa,va = m.jnt_qposadr[joints],m.jnt_dofadr[joints]
 neutral = d.qpos.copy()
 samples = []
 root = m.joint('g1_b/floating_base').qposadr[0]
 approach = center[:2] - neutral[root:root+2]
 approach /= np.linalg.norm(approach)
-for orientation, shift in ((sign, dist) for sign in (1,-1) for dist in (0.,.08,.16,.24)):
+stances = [(sign, dist, 0.) for sign in (1,-1) for dist in (0.,.08,.16,.24)]
+if args.lateral_stance:
+    stances = [(-1,.16,side) for side in (-.20,-.12,-.06,.06,.12,.20)]
+placements = [(sign,dist,side,0) for sign,dist,side in stances]
+if args.yaw_stance:
+    placements = [(-1,.16,0.,yaw) for yaw in (-90,-60,-30,30,60,90)]
+for orientation, shift, lateral, yaw in placements:
     z = orientation*axis
     x = np.cross([0.,0.,1.], z)
     x /= np.linalg.norm(x)
@@ -56,6 +71,10 @@ for orientation, shift in ((sign, dist) for sign in (1,-1) for dist in (0.,.08,.
     wrist_offset = rot @ offset
     d.qpos[:] = neutral
     d.qpos[root:root+2] += approach*shift
+    d.qpos[root:root+2] += np.array([-approach[1],approach[0]])*lateral
+    if yaw:
+        base_rotation=Rotation.from_quat(np.roll(neutral[root+3:root+7],-1))
+        d.qpos[root+3:root+7]=np.roll((Rotation.from_euler('z',yaw,degrees=True)*base_rotation).as_quat(),1)
     for angle in np.linspace(0,2*np.pi,49):
         target = center + .09*(x*np.cos(angle)+y*np.sin(angle)) + wrist_offset
         for _ in range(60):
@@ -104,7 +123,16 @@ for orientation, shift in ((sign, dist) for sign in (1,-1) for dist in (0.,.08,.
                 if rows:
                     J = np.vstack((J,rows))
                     err = np.r_[err,gaps]
-            step = np.linalg.solve(J.T@J+np.eye(len(va))*.0004,J.T@err)
+            if args.bounded_waist:
+                lower, upper = m.jnt_range[joints].T-d.qpos[qa]
+                step = lsq_linear(np.vstack((J,.02*np.eye(len(va)))),
+                                  np.r_[err,np.zeros(len(va))],
+                                  bounds=(np.maximum(lower,-.1),np.minimum(upper,.1)),
+                                  method='bvls').x
+                if np.max(np.abs(step)) < 1.e-5:
+                    break
+            else:
+                step = np.linalg.solve(J.T@J+np.eye(len(va))*.0004,J.T@err)
             d.qpos[qa] = np.clip(d.qpos[qa]+np.clip(step,-.1,.1),*m.jnt_range[joints].T)
         mujoco.mj_forward(m,d)
         R = (rot@relative_rotation).T@d.xmat[wrist].reshape(3,3)
@@ -117,7 +145,7 @@ for orientation, shift in ((sign, dist) for sign in (1,-1) for dist in (0.,.08,.
                     n.startswith(('g1_a/','training_')) for n in names):
                 penetration=max(penetration,-c.dist)
         S = d.xmat[wrist].reshape(3,3)@relative_rotation.T
-        samples.append(dict(axis_sign=orientation,base_shift_m=shift,angle_rad=float(angle),
+        samples.append(dict(axis_sign=orientation,base_shift_m=shift,base_lateral_m=lateral,base_yaw_deg=yaw,angle_rad=float(angle),
                             inferred_spool_error_mm=float(1000*np.linalg.norm(target-wrist_offset-d.xpos[wrist]+S@offset)),
                             spool_axis_error_deg=float(np.degrees(np.arccos(np.clip(z@S[:,2],-1,1)))),
                             other_wrist_drift_mm=float(1000*np.linalg.norm(other_pos-d.xpos[other])),
@@ -131,6 +159,12 @@ if args.pose_clearance:
 filename = 'dual_spool_pose_clearance.json' if args.pose_clearance else 'dual_spool_orbit_reach.json'
 if args.axial_grasp:
     filename = 'dual_spool_axial_two_arm_clearance.json'
+if args.bounded_waist:
+    filename = 'dual_spool_bounded_waist_clearance.json'
+if args.lateral_stance:
+    filename = filename.replace('.json','_lateral.json')
+if args.yaw_stance:
+    filename = filename.replace('.json','_yaw.json')
 (OUT/filename).write_text(json.dumps(report,indent=2)+'\n')
 for sign, shift in sorted({(s['axis_sign'],s['base_shift_m']) for s in samples}):
     errors=[s['wrist_error_mm'] for s in samples if (s['axis_sign'],s['base_shift_m'])==(sign,shift)]
