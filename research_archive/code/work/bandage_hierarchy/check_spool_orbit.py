@@ -16,7 +16,13 @@ parser.add_argument('--firm-strip', action='store_true', help='Sensitivity test 
 parser.add_argument('--precut', action='store_true', help='Split strip beside the clasp and disconnect the waste strip on release')
 parser.add_argument('--pinch-assist', action='store_true', help='Bench-only opposed load on overlapping edges before clasp closure')
 parser.add_argument('--withdraw', action='store_true', help='Withdraw the detached roll and evaluate five seconds of free hold')
+parser.add_argument('--contact-press', action='store_true', help='Close the overlap by contact with a moving external pad')
+parser.add_argument('--guided-pad', action='store_true', help='Align the pad approach with the separation of the two fabric rows')
 args = parser.parse_args()
+if args.contact_press and (args.pinch_assist or not args.clasp):
+    parser.error('Use contact press with clasp and without applied pinch forces')
+if args.guided_pad and not args.contact_press:
+    parser.error('--guided-pad requires --contact-press')
 if args.clasp and not (args.overlap and args.release_tail):
     parser.error('--clasp requires --overlap and --release-tail')
 if args.precut and not args.clasp:
@@ -37,6 +43,11 @@ carrier.append(spool)
 points = np.fromstring(spool.find('.//flexcomp').get('point'),sep=' ').reshape(-1,3)
 tail = points[-2:].mean(axis=0)
 center = tail[:2]+[.049,0.]
+if args.contact_press:
+    press=ET.SubElement(world,'body',name='overlap_press',mocap='true',
+                        pos=f'{tail[0]-.045} {tail[1]} 0')
+    ET.SubElement(press,'geom',name='press_pad',type='capsule',fromto='0 0 -.010 0 0 .010',
+                  size='.008',friction='.8 .005 .0001')
 ET.SubElement(world,'geom',name='mandrel',type='cylinder',
               pos=f'{center[0]} {center[1]} 0',size='.048 .04')
 eq = ET.SubElement(root,'equality')
@@ -99,6 +110,12 @@ d = mujoco.MjData(m)
 samples = []
 engaged = None
 hold_gap = 0.
+press_start = None
+peak_press_n = 0.
+press_contact_samples = 0
+if args.contact_press:
+    pad_id=m.geom('press_pad').id
+    pad_mocap=m.body_mocapid[m.body('overlap_press').id]
 hold_winding_error = 0.
 for step in range(8000 if args.withdraw else 3500 if args.release_tail else 3000):
     if args.pinch_assist:
@@ -107,6 +124,8 @@ for step in range(8000 if args.withdraw else 3500 if args.release_tail else 3000
         rows = d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1]
         delta = rows[:clasp_row+1].mean(axis=1)[:,:2]-center
         arc = np.unwrap(np.arctan2(delta[:,1],delta[:,0]))
+        if args.contact_press and press_start is None and arc[-1]-arc[0]>1.9*np.pi and np.linalg.norm(rows[0]-rows[clasp_row],axis=1).max()<.014:
+            press_start=step
         if args.pinch_assist and arc[-1]-arc[0] > 1.9*np.pi:
             diff = rows[0]-rows[clasp_row]
             if np.linalg.norm(diff,axis=1).max() <= .014:
@@ -133,6 +152,31 @@ for step in range(8000 if args.withdraw else 3500 if args.release_tail else 3000
         progress=min((step-2500)/500.,1.)
         d.mocap_pos[0,:2] -= .20*(rot@center)/np.linalg.norm(center)*progress**2*(3-2*progress)
     mujoco.mj_step(m,d)
+    if args.contact_press and press_start is not None:
+        u_press=np.clip((step-press_start)/100.,0.,1.) if step<2200 else np.clip((2400-step)/200.,0.,1.)
+        d.mocap_pos[pad_mocap,0]=tail[0]-.045+.035*u_press*u_press*(3-2*u_press)
+        if args.guided_pad:
+            if step == press_start:
+                pad_pos=np.array([tail[0]-.045,tail[1],0.])
+            rows=d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1]
+            anchor=rows[0].mean(axis=0)
+            delta=rows[clasp_row].mean(axis=0)-anchor
+            if engaged is None and step<2200:
+                direction=delta/max(np.linalg.norm(delta),1.e-9)
+                goal=anchor+.009*direction
+            else:
+                goal=tail+[-.045,0.,0.]
+            move=goal-pad_pos
+            pad_pos+=move*min(1.,.00035/max(np.linalg.norm(move),1.e-9))
+            d.mocap_pos[pad_mocap]=pad_pos
+        pad_force=0.
+        for ci,c in enumerate(d.contact):
+            if pad_id in c.geom and flex_id in c.flex:
+                wrench=np.zeros(6)
+                mujoco.mj_contactForce(m,d,ci,wrench)
+                pad_force+=max(0.,wrench[0])
+        peak_press_n=max(peak_press_n,pad_force)
+        press_contact_samples+=int(pad_force>.01)
     if args.withdraw and step>=3000:
         loop=d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1][:clasp_row+1].mean(axis=1)
         delta=loop[:,:2]-center
@@ -168,6 +212,11 @@ suffix += f'_row{clasp_row}_fit' if args.clasp else ''
 suffix += '_firm' if args.firm_strip else ''
 suffix += '_precut' if args.precut else ''
 suffix += '_pinch' if args.pinch_assist else ''
+if args.contact_press:
+    suffix += '_contactpress'
+    suffix += '_guided' if args.guided_pad else ''
+    report.update(press_start_s=None if press_start is None else press_start*.001,
+                  peak_pad_fabric_force_n=peak_press_n,pad_loaded_samples=press_contact_samples)
 if args.withdraw:
     suffix += '_withdraw'
     report.update(free_hold_duration_s=5.,free_hold_max_abs_radial_gap_mm=hold_gap*1000,
