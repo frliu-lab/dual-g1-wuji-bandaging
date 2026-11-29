@@ -21,6 +21,7 @@ parser.add_argument('--guided-pad', action='store_true', help='Align the pad app
 parser.add_argument('--wuji-index',action='store_true',help='Use an actuated Wuji index on a fixed mounting jig')
 parser.add_argument('--staged-index',action='store_true',help='Insert the index mounting jig axially only for clasp closure')
 parser.add_argument('--index-depth-mm',type=float,default=0.)
+parser.add_argument('--hold-at-overlap',action='store_true',help='Stop orbital feed when both clasp edges enter the approach window')
 args = parser.parse_args()
 if args.contact_press and (args.pinch_assist or not args.clasp):
     parser.error('Use contact press with clasp and without applied pinch forces')
@@ -30,6 +31,8 @@ if args.wuji_index and (args.contact_press or args.pinch_assist or not args.clas
     parser.error('The index test requires a clasp and exclusive actuation')
 if args.staged_index and not args.wuji_index:
     parser.error('--staged-index requires --wuji-index')
+if args.hold_at_overlap and not args.staged_index:
+    parser.error('--hold-at-overlap requires --staged-index')
 if args.clasp and not (args.overlap and args.release_tail):
     parser.error('--clasp requires --overlap and --release-tail')
 if args.precut and not args.clasp:
@@ -148,6 +151,9 @@ samples = []
 engaged = None
 hold_gap = 0.
 press_start = None
+orbit_stop = None
+closest_clasp_gap = np.inf
+closest_clasp_delta = None
 peak_press_n = 0.
 press_contact_samples = 0
 if args.contact_press:
@@ -167,6 +173,14 @@ for step in range(8000 if args.withdraw else 3500 if args.release_tail else 3000
         rows = d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1]
         delta = rows[:clasp_row+1].mean(axis=1)[:,:2]-center
         arc = np.unwrap(np.arctan2(delta[:,1],delta[:,0]))
+        if arc[-1]-arc[0]>1.9*np.pi:
+            edge_delta=rows[clasp_row]-rows[0]
+            gap=float(np.linalg.norm(edge_delta,axis=1).max())
+            if gap<closest_clasp_gap:
+                closest_clasp_gap=gap
+                closest_clasp_delta=edge_delta.copy()
+            if args.hold_at_overlap and orbit_stop is None and gap<=.014:
+                orbit_stop=step
         if args.contact_press and press_start is None and arc[-1]-arc[0]>1.9*np.pi and np.linalg.norm(rows[0]-rows[clasp_row],axis=1).max()<.014:
             press_start=step
         if args.pinch_assist and arc[-1]-arc[0] > 1.9*np.pi:
@@ -187,7 +201,7 @@ for step in range(8000 if args.withdraw else 3500 if args.release_tail else 3000
                 d.eq_active[6:8] = 0
             else:
                 d.eq_active[:2] = 0
-    u = min(step/2500.,1.)
+    u = min((orbit_stop if orbit_stop is not None else step)/2500.,1.)
     angle = 2*np.pi*u*u*(3-2*u)*(1.4 if args.overlap else 1.)
     rot = np.array([[np.cos(angle),-np.sin(angle)],[np.sin(angle),np.cos(angle)]])
     d.mocap_pos[0,:2] = center - rot@center
@@ -269,6 +283,10 @@ suffix += '_precut' if args.precut else ''
 suffix += '_pinch' if args.pinch_assist else ''
 if args.wuji_index:
     suffix += '_wujiindex'
+    if args.hold_at_overlap:
+        suffix += '_hold'
+        report['feed_stop_s']=None if orbit_stop is None else orbit_stop*.001
+    report['closest_clasp_edge_delta_mm']=None if closest_clasp_delta is None else (1000*closest_clasp_delta).tolist()
     suffix += '_staged' if args.staged_index else ''
     if args.index_depth_mm:
         suffix += f'_depth{args.index_depth_mm:g}'

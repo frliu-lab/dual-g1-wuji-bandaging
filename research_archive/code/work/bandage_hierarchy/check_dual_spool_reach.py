@@ -19,6 +19,11 @@ parser.add_argument('--radial-corridor', action='store_true', help='Allow the sp
 parser.add_argument('--place-spool',action='store_true',help='Place the rigid spool at the grasp transform and audit its collisions at every sample')
 parser.add_argument('--avoid-spool',action='store_true',help='Use the grasped spool contact Jacobian during orbit planning')
 parser.add_argument('--proximal-support',action='store_true',help='Use the previously screened A-left palm support near the elbow')
+parser.add_argument('--entry-sweep',action='store_true',help='Compare starting phases and traversal directions at the proximal support stance')
+parser.add_argument('--joint-support',action='store_true',help='Optimize A waist and arms while tracking both initial A wrist poses')
+parser.add_argument('--local-layout',action='store_true',help='Screen small lateral offsets near the proximal-support orbit')
+parser.add_argument('--audit-sweep',action='store_true',help='Interpolate arm joints and check the near-one-turn candidate between waypoints')
+parser.add_argument('--dense-orbit',action='store_true',help='Solve at 1.875 degree intervals on the candidate orbit')
 args = parser.parse_args()
 if args.axial_grasp and not args.pose_clearance:
     parser.error('--axial-grasp requires --pose-clearance')
@@ -70,6 +75,16 @@ qa,va = m.jnt_qposadr[joints],m.jnt_dofadr[joints]
 if args.bounded_waist:
     joints.extend(j for j in range(m.njnt) if m.joint(j).name.startswith('g1_b/waist_'))
     qa,va = m.jnt_qposadr[joints],m.jnt_dofadr[joints]
+if args.joint_support and not args.bounded_waist:
+    parser.error('--joint-support needs --bounded-waist')
+support_targets={}
+if args.joint_support:
+    joints.extend(j for j in range(m.njnt) if m.joint(j).name.startswith('g1_a/') and any(
+        token in m.joint(j).name for token in ('shoulder','elbow','waist_','wrist_roll_joint','wrist_pitch_joint','wrist_yaw_joint')))
+    qa,va=m.jnt_qposadr[joints],m.jnt_dofadr[joints]
+    for name in ('g1_a/wuji_left/l_wrist','g1_a/wuji_right/r_wrist'):
+        bid=m.body(name).id
+        support_targets[bid]=(d.xpos[bid].copy(),d.xmat[bid].reshape(3,3).copy())
 neutral = d.qpos.copy()
 samples = []
 root = m.joint('g1_b/floating_base').qposadr[0]
@@ -81,7 +96,17 @@ if args.lateral_stance:
 placements = [(sign,dist,side,0) for sign,dist,side in stances]
 if args.yaw_stance:
     placements = [(-1,.16,0.,yaw) for yaw in (-90,-60,-30,30,60,90)]
-for orientation, shift, lateral, yaw in placements:
+routes=[(*p,0,1) for p in placements]
+if args.entry_sweep:
+    routes=[(1,0.,0.,0,start,direction) for start in (0,90,180,270) for direction in (-1,1)]
+if args.local_layout:
+    routes=[(1,dist,side,0,90,1) for dist in (-.04,.04) for side in (-.08,-.04,.04,.08)]
+if args.audit_sweep:
+    if not args.avoid_spool:
+        parser.error('--audit-sweep requires --avoid-spool')
+    routes=[(1,-.04,.04,0,90,1)]
+sweep=[]
+for orientation, shift, lateral, yaw, start, direction in routes:
     z = orientation*axis
     x = np.cross([0.,0.,1.], z)
     x /= np.linalg.norm(x)
@@ -94,7 +119,8 @@ for orientation, shift, lateral, yaw in placements:
     if yaw:
         base_rotation=Rotation.from_quat(np.roll(neutral[root+3:root+7],-1))
         d.qpos[root+3:root+7]=np.roll((Rotation.from_euler('z',yaw,degrees=True)*base_rotation).as_quat(),1)
-    for angle in np.linspace(0,2*np.pi,49):
+    previous=None
+    for angle in np.deg2rad(start)+direction*np.linspace(0,2*np.pi,193 if args.dense_orbit else 49):
         target = center + .09*(x*np.cos(angle)+y*np.sin(angle)) + wrist_offset
         accepted_cost = np.inf
         accepted_q = d.qpos[qa].copy()
@@ -136,6 +162,10 @@ for orientation, shift, lateral, yaw in placements:
                     mujoco.mj_kinematics(m,d)
                     mujoco.mj_comPos(m,d)
                 mujoco.mj_collision(m,d)
+                for bid,(pos,orient) in support_targets.items():
+                    mujoco.mj_jacBody(m,d,jac,angular,bid)
+                    J=np.vstack((J,3*jac[:,va],.24*angular[:,va]))
+                    err=np.r_[err,3*(pos-d.xpos[bid]),.24*Rotation.from_matrix(orient@d.xmat[bid].reshape(3,3).T).as_rotvec()]
                 rows, gaps = [], []
                 for c in d.contact:
                     if min(c.geom)<0 or c.dist>=0:
@@ -213,7 +243,32 @@ for orientation, shift, lateral, yaw in placements:
             mujoco.mj_forward(m,d)
         radial=x*np.cos(angle)+y*np.sin(angle)
         projected=np.clip(radial@spool_vector,.075,.14)*radial
+        if args.audit_sweep:
+            end=d.qpos.copy()
+            for fraction in (np.linspace(.05,1.,20) if previous is not None else [1.]):
+                d.qpos[qa]=end[qa] if previous is None else previous[qa]+fraction*(end[qa]-previous[qa])
+                mujoco.mj_kinematics(m,d)
+                grip_rotation=d.xmat[wrist].reshape(3,3)@relative_rotation.T
+                pos=d.xpos[wrist]-grip_rotation@offset
+                d.qpos[adr:adr+7]=np.r_[pos,np.roll(Rotation.from_matrix(grip_rotation).as_quat(),1)]
+                mujoco.mj_forward(m,d)
+                depth=0.; pair=[]
+                for c in d.contact:
+                    if min(c.geom)<0 or c.dist>=-depth: continue
+                    names=[m.body(m.geom_bodyid[g]).name for g in c.geom]
+                    spool_cross=any(n in ('bandage_spool','payout_drum') for n in names) and any(
+                        n.startswith(('training_','g1_a/','g1_b/')) and not n.startswith('g1_b/wuji_left/') for n in names)
+                    robot_cross=any(n.startswith('g1_b/') for n in names) and any(n.startswith(('training_','g1_a/')) for n in names)
+                    if spool_cross or robot_cross:
+                        depth,pair=-c.dist,names
+                v=pos-center
+                sweep.append(dict(spool_angle=float(np.arctan2(y@v,x@v)),max_pen_mm=float(depth*1000),pair=pair,
+                                  position_m=pos.tolist(),q_rad=d.qpos[qa].tolist()))
+            d.qpos[:]=end
+            mujoco.mj_forward(m,d)
+            previous=end
         samples.append(dict(axis_sign=orientation,base_shift_m=shift,base_lateral_m=lateral,base_yaw_deg=yaw,angle_rad=float(angle),
+                            entry_deg=start, direction=direction,
                             spool_polar_angle_rad=float(np.arctan2(y@spool_vector,x@spool_vector)),
                             spool_orbit_radius_mm=float(1000*np.hypot(x@spool_vector,y@spool_vector)),
                             spool_axial_offset_mm=float(1000*z@spool_vector),
@@ -224,6 +279,7 @@ for orientation, shift, lateral, yaw in placements:
                             spool_axis_error_deg=float(np.degrees(np.arccos(np.clip(z@S[:,2],-1,1)))),
                             other_wrist_drift_mm=float(1000*np.linalg.norm(other_pos-d.xpos[other])),
                             worst_pair=worst_pair,
+                            support_wrist_errors_mm={m.body(b).name:float(1000*np.linalg.norm(pos-d.xpos[b])) for b,(pos,_) in support_targets.items()},
                             guide_rotation_error_deg=float(np.degrees(Rotation.from_matrix(other_rot@d.xmat[other].reshape(3,3).T).magnitude())),
                             wrist_rotation_error_deg=float(np.degrees(np.arccos(np.clip((np.trace(R)-1)/2,-1,1)))),
                             b_vs_a_or_manikin_penetration_mm=float(penetration*1000),
@@ -253,6 +309,18 @@ if args.avoid_spool:
     filename = filename.replace('.json','_avoid.json')
 if args.proximal_support:
     filename = filename.replace('.json','_proximal.json')
+if args.entry_sweep:
+    filename = filename.replace('.json','_entries.json')
+if args.joint_support:
+    filename = filename.replace('.json','_joint.json')
+if args.local_layout:
+    filename = filename.replace('.json','_local.json')
+if args.audit_sweep:
+    report['interpolation_samples']=sweep
+    report['joint_names']=[m.joint(j).name for j in joints]
+    filename=filename.replace('.json','_swept.json')
+if args.dense_orbit:
+    filename=filename.replace('.json','_dense.json')
 (OUT/filename).write_text(json.dumps(report,indent=2)+'\n')
 for sign, shift in sorted({(s['axis_sign'],s['base_shift_m']) for s in samples}):
     errors=[s['wrist_error_mm'] for s in samples if (s['axis_sign'],s['base_shift_m'])==(sign,shift)]

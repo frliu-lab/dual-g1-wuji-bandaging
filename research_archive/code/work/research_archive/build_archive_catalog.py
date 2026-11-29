@@ -434,6 +434,8 @@ SELECTED += [p.relative_to(OUT).as_posix() for p in sorted((OUT/'bandage_v0').gl
 SELECTED += [p.relative_to(OUT).as_posix() for p in sorted((OUT/'bandage_v0').glob('joint_b_right_loaded_pinch_static_screen_*.json'))]
 SELECTED += [p.relative_to(OUT).as_posix() for p in sorted((OUT/'bandage_v0').glob('joint_b_right_loaded_pinch_static_refine_*.json'))]
 SELECTED += [p.relative_to(OUT).as_posix() for p in sorted((OUT/'bandage_v0').glob('joint_b_loaded_pinchtab_passive_release_*.json'))]
+SELECTED += [p.relative_to(OUT).as_posix() for pattern in ('dual_spool*entries*.json.gz','spool_orbit*wujiindex_hold*.json')
+             for p in sorted((OUT/'bandage_v0').glob(pattern))]
 SELECTED += ['bandage_v0/joint_dual_g1_wound_spool.xml','bandage_v0/spool_payout_bench.json',
              'bandage_v0/spool_orbit_world_frame_bench.json',
              'bandage_v0/spool_orbit_world_frame_gravity_release_bench.json',
