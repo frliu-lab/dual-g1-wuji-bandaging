@@ -4,7 +4,7 @@ import argparse
 import xml.etree.ElementTree as ET
 import mujoco
 import numpy as np
-from build_spool_payout import build, OUT
+from build_spool_payout import build, OUT, SOURCE
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--gravity', action='store_true', help='Horizontal mandrel, gravity along the negative x axis')
@@ -18,11 +18,18 @@ parser.add_argument('--pinch-assist', action='store_true', help='Bench-only oppo
 parser.add_argument('--withdraw', action='store_true', help='Withdraw the detached roll and evaluate five seconds of free hold')
 parser.add_argument('--contact-press', action='store_true', help='Close the overlap by contact with a moving external pad')
 parser.add_argument('--guided-pad', action='store_true', help='Align the pad approach with the separation of the two fabric rows')
+parser.add_argument('--wuji-index',action='store_true',help='Use an actuated Wuji index on a fixed mounting jig')
+parser.add_argument('--staged-index',action='store_true',help='Insert the index mounting jig axially only for clasp closure')
+parser.add_argument('--index-depth-mm',type=float,default=0.)
 args = parser.parse_args()
 if args.contact_press and (args.pinch_assist or not args.clasp):
     parser.error('Use contact press with clasp and without applied pinch forces')
 if args.guided_pad and not args.contact_press:
     parser.error('--guided-pad requires --contact-press')
+if args.wuji_index and (args.contact_press or args.pinch_assist or not args.clasp):
+    parser.error('The index test requires a clasp and exclusive actuation')
+if args.staged_index and not args.wuji_index:
+    parser.error('--staged-index requires --wuji-index')
 if args.clasp and not (args.overlap and args.release_tail):
     parser.error('--clasp requires --overlap and --release-tail')
 if args.precut and not args.clasp:
@@ -43,6 +50,36 @@ carrier.append(spool)
 points = np.fromstring(spool.find('.//flexcomp').get('point'),sep=' ').reshape(-1,3)
 tail = points[-2:].mean(axis=0)
 center = tail[:2]+[.049,0.]
+if args.wuji_index:
+    import copy
+    from scipy.spatial.transform import Rotation
+    src=ET.parse(SOURCE)
+    ET.SubElement(root,'compiler',angle='radian')
+    asset=ET.SubElement(root,'asset')
+    actuators=ET.SubElement(root,'actuator')
+    finger=copy.deepcopy(src.find(".//body[@name='g1_b/wuji_right/r_index_finger_proximal']"))
+    finger.set('pos',' '.join(map(str,tail+[-.027+args.index_depth_mm/1000,-.106,0.])))
+    basis=np.array([[0.,1.,0.],[0.,0.,-1.],[-1.,0.,0.]])
+    finger.set('quat',' '.join(map(str,np.roll(Rotation.from_matrix(basis).as_quat(),1))))
+    if args.staged_index:
+        mount=ET.SubElement(world,'body',name='finger_mount',mocap='true',pos='0 0 -.15')
+        mount.append(finger)
+    else:
+        world.append(finger)
+    meshes=set()
+    for body in finger.iter('body'):
+        for geom in body.findall('geom'):
+            if geom.get('contype')=='0':
+                body.remove(geom)
+            else:
+                geom.attrib.pop('material',None)
+                meshes.add(geom.get('mesh'))
+    for mesh in src.find('asset'):
+        if mesh.get('name') in meshes:
+            asset.append(copy.deepcopy(mesh))
+    for actuator in src.find('actuator'):
+        if actuator.get('name','').startswith('g1_b/wuji_right/r_FFJ'):
+            actuators.append(copy.deepcopy(actuator))
 if args.contact_press:
     press=ET.SubElement(world,'body',name='overlap_press',mocap='true',
                         pos=f'{tail[0]-.045} {tail[1]} 0')
@@ -118,6 +155,12 @@ if args.contact_press:
     pad_mocap=m.body_mocapid[m.body('overlap_press').id]
 hold_winding_error = 0.
 for step in range(8000 if args.withdraw else 3500 if args.release_tail else 3000):
+    if args.wuji_index:
+        if args.staged_index:
+            travel=np.clip((step-1400)/180.,0.,1.)*np.clip((2200-step)/180.,0.,1.)
+            d.mocap_pos[m.body_mocapid[m.body('finger_mount').id],2]=-.15*(1-travel**2*(3-2*travel))
+        ramp=np.clip((step-1490)/120.,0.,1.)*np.clip((2200-step)/120.,0.,1.)
+        d.ctrl[:]=ramp*np.array([.19,0.,.15,.09])
     if args.pinch_assist:
         d.xfrc_applied[:] = 0.
     if args.clasp and engaged is None and 1500 <= step < 2500:
@@ -152,6 +195,15 @@ for step in range(8000 if args.withdraw else 3500 if args.release_tail else 3000
         progress=min((step-2500)/500.,1.)
         d.mocap_pos[0,:2] -= .20*(rot@center)/np.linalg.norm(center)*progress**2*(3-2*progress)
     mujoco.mj_step(m,d)
+    if args.wuji_index:
+        normal=0.
+        for ci,c in enumerate(d.contact):
+            if flex_id in c.flex and any(g>=0 and m.body(m.geom_bodyid[g]).name.startswith('g1_b/wuji_right/') for g in c.geom):
+                wrench=np.zeros(6)
+                mujoco.mj_contactForce(m,d,ci,wrench)
+                normal+=wrench[0]
+        peak_press_n=max(peak_press_n,normal)
+        press_contact_samples+=int(normal>.01)
     if args.contact_press and press_start is not None:
         u_press=np.clip((step-press_start)/100.,0.,1.) if step<2200 else np.clip((2400-step)/200.,0.,1.)
         d.mocap_pos[pad_mocap,0]=tail[0]-.045+.035*u_press*u_press*(3-2*u_press)
@@ -201,6 +253,9 @@ for step in range(8000 if args.withdraw else 3500 if args.release_tail else 3000
                             nearest_remote_row=int(np.argmin(seam_distances))+48,
                             overlap_gap_mm=float(seam_distances.min()*1000),
                             tail_error_mm=float(1000*np.linalg.norm(line[0]-tail))))
+        if args.wuji_index:
+            samples[-1]['tip_minus_tail_mm']=(1000*(d.site('g1_b/wuji_right/r_index_finger_tip').xpos-cloth[0].mean(axis=0))).tolist()
+            samples[-1]['actual_index_angles_rad']=[float(d.joint(m.joint(m.actuator_trnid[i,0]).name).qpos[0]) for i in range(4)]
 report=dict(scope='World-frame cloth, prescribed circular handle motion, mandrel bench',
             loop_rest_length_m=float(loop_rest), nominal_contact_circumference_m=float(2*np.pi*.049),
             ideal_clasp_engaged_s=engaged, final_constraints_active=d.eq_active.tolist(),
@@ -212,6 +267,12 @@ suffix += f'_row{clasp_row}_fit' if args.clasp else ''
 suffix += '_firm' if args.firm_strip else ''
 suffix += '_precut' if args.precut else ''
 suffix += '_pinch' if args.pinch_assist else ''
+if args.wuji_index:
+    suffix += '_wujiindex'
+    suffix += '_staged' if args.staged_index else ''
+    if args.index_depth_mm:
+        suffix += f'_depth{args.index_depth_mm:g}'
+    report.update(peak_finger_fabric_force_n=peak_press_n,finger_loaded_samples=press_contact_samples)
 if args.contact_press:
     suffix += '_contactpress'
     suffix += '_guided' if args.guided_pad else ''

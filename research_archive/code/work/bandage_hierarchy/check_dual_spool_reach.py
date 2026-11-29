@@ -16,6 +16,9 @@ parser.add_argument('--yaw-stance', action='store_true', help='Screen six standi
 parser.add_argument('--backtrack', action='store_true', help='Reject steps that increase the nonlinear tracking and penetration cost')
 parser.add_argument('--guide-compliance', action='store_true', help='Test a lower wrist orientation weight on the tail-guiding hand')
 parser.add_argument('--radial-corridor', action='store_true', help='Allow the spool radius to range from 75 to 140 mm while tracking orbit angle')
+parser.add_argument('--place-spool',action='store_true',help='Place the rigid spool at the grasp transform and audit its collisions at every sample')
+parser.add_argument('--avoid-spool',action='store_true',help='Use the grasped spool contact Jacobian during orbit planning')
+parser.add_argument('--proximal-support',action='store_true',help='Use the previously screened A-left palm support near the elbow')
 args = parser.parse_args()
 if args.axial_grasp and not args.pose_clearance:
     parser.error('--axial-grasp requires --pose-clearance')
@@ -25,6 +28,10 @@ if (args.backtrack or args.guide_compliance) and not args.bounded_waist:
     parser.error('These orbit experiments require the bounded two-arm solver')
 if args.radial_corridor and not args.axial_grasp:
     parser.error('--radial-corridor requires the axial grasp')
+if args.place_spool and not args.axial_grasp:
+    parser.error('--place-spool requires the axial grasp')
+if args.avoid_spool and not args.place_spool:
+    parser.error('--avoid-spool requires --place-spool')
 m = mujoco.MjModel.from_xml_path(str(TARGET))
 old = mujoco.MjModel.from_xml_path(str(SOURCE))
 d = mujoco.MjData(m)
@@ -37,6 +44,11 @@ for j in range(old.njnt):
     width = 7 if old.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE else 1
     dest = m.joint(name).qposadr[0]
     d.qpos[dest:dest+width] = seed[adr:adr+width]
+if args.proximal_support:
+    support=np.load(OUT/'joint_a_left_near_elbow_support_palm_only_candidate.npz')
+    for name in support['joint_names']:
+        name=str(name)
+        d.qpos[m.joint(name).qposadr[0]]=support['qpos'][old.joint(name).qposadr[0]]
 mujoco.mj_forward(m,d)
 wrist = m.body('g1_b/wuji_left/l_wrist').id
 spool = d.body('bandage_spool')
@@ -117,6 +129,12 @@ for orientation, shift, lateral, yaw in placements:
                     J = np.vstack((J,jac[:,va],guide_weight*angular[:,va]))
                     err = np.r_[err,other_pos-d.xpos[other],
                                 guide_weight*Rotation.from_matrix(other_rot@d.xmat[other].reshape(3,3).T).as_rotvec()]
+                if args.avoid_spool:
+                    adr=m.joint('bandage_spool_free').qposadr[0]
+                    d.qpos[adr:adr+3]=inferred
+                    d.qpos[adr+3:adr+7]=np.roll(Rotation.from_matrix(S).as_quat(),1)
+                    mujoco.mj_kinematics(m,d)
+                    mujoco.mj_comPos(m,d)
                 mujoco.mj_collision(m,d)
                 rows, gaps = [], []
                 for c in d.contact:
@@ -124,9 +142,13 @@ for orientation, shift, lateral, yaw in placements:
                         continue
                     bodies = m.geom_bodyid[c.geom]
                     names = [m.body(b).name for b in bodies]
-                    if not (any(n.startswith('g1_b/') for n in names) and
+                    spool_collision=args.avoid_spool and any(n in ('bandage_spool','payout_drum') for n in names) and any(
+                        n.startswith(('training_','g1_a/','g1_b/')) and not n.startswith('g1_b/wuji_left/') for n in names)
+                    if not spool_collision and not (any(n.startswith('g1_b/') for n in names) and
                             any(n.startswith(('training_','g1_a/')) for n in names)):
                         continue
+                    if spool_collision:
+                        bodies=[wrist if n in ('bandage_spool','payout_drum') else b for n,b in zip(names,bodies)]
                     j1,j2 = np.zeros_like(jac),np.zeros_like(jac)
                     mujoco.mj_jac(m,d,j1,None,c.pos,bodies[0])
                     mujoco.mj_jac(m,d,j2,None,c.pos,bodies[1])
@@ -173,9 +195,30 @@ for orientation, shift, lateral, yaw in placements:
                     penetration,worst_pair = -c.dist,names
         S = d.xmat[wrist].reshape(3,3)@relative_rotation.T
         spool_vector=d.xpos[wrist]-S@offset-center
+        spool_pen=0.
+        spool_pair=[]
+        if args.place_spool:
+            adr=m.joint('bandage_spool_free').qposadr[0]
+            saved=d.qpos[adr:adr+7].copy()
+            d.qpos[adr:adr+3]=center+spool_vector
+            d.qpos[adr+3:adr+7]=np.roll(Rotation.from_matrix(S).as_quat(),1)
+            mujoco.mj_forward(m,d)
+            for c in d.contact:
+                if min(c.geom)<0: continue
+                pair=[m.body(m.geom_bodyid[g]).name for g in c.geom]
+                if any(n in ('bandage_spool','payout_drum') for n in pair) and any(
+                    n.startswith(('training_','g1_a/','g1_b/')) and not n.startswith('g1_b/wuji_left/') for n in pair):
+                    if -c.dist>spool_pen: spool_pen,spool_pair=-c.dist,pair
+            d.qpos[adr:adr+7]=saved
+            mujoco.mj_forward(m,d)
         radial=x*np.cos(angle)+y*np.sin(angle)
         projected=np.clip(radial@spool_vector,.075,.14)*radial
         samples.append(dict(axis_sign=orientation,base_shift_m=shift,base_lateral_m=lateral,base_yaw_deg=yaw,angle_rad=float(angle),
+                            spool_polar_angle_rad=float(np.arctan2(y@spool_vector,x@spool_vector)),
+                            spool_orbit_radius_mm=float(1000*np.hypot(x@spool_vector,y@spool_vector)),
+                            spool_axial_offset_mm=float(1000*z@spool_vector),
+                            placed_spool_penetration_mm=1000*spool_pen if args.place_spool else None,
+                            placed_spool_worst_pair=spool_pair if args.place_spool else None,
                             spool_corridor_error_mm=float(1000*np.linalg.norm(spool_vector-projected)),
                             inferred_spool_error_mm=float(1000*np.linalg.norm(target-wrist_offset-d.xpos[wrist]+S@offset)),
                             spool_axis_error_deg=float(np.degrees(np.arccos(np.clip(z@S[:,2],-1,1)))),
@@ -204,6 +247,12 @@ if args.guide_compliance:
     filename = filename.replace('.json','_guide.json')
 if args.radial_corridor:
     filename = filename.replace('.json','_corridor.json')
+if args.place_spool:
+    filename = filename.replace('.json','_placed.json')
+if args.avoid_spool:
+    filename = filename.replace('.json','_avoid.json')
+if args.proximal_support:
+    filename = filename.replace('.json','_proximal.json')
 (OUT/filename).write_text(json.dumps(report,indent=2)+'\n')
 for sign, shift in sorted({(s['axis_sign'],s['base_shift_m']) for s in samples}):
     errors=[s['wrist_error_mm'] for s in samples if (s['axis_sign'],s['base_shift_m'])==(sign,shift)]
