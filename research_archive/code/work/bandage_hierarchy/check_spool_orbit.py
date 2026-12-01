@@ -1,10 +1,11 @@
 """Measure material winding on a stationary cylinder under prescribed handle motion."""
 import json
 import argparse
+from pathlib import Path
 import xml.etree.ElementTree as ET
 import mujoco
 import numpy as np
-from build_spool_payout import build, OUT, SOURCE
+from build_spool_payout import build, split_strip, OUT, SOURCE
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--gravity', action='store_true', help='Horizontal mandrel, gravity along the negative x axis')
@@ -22,7 +23,28 @@ parser.add_argument('--wuji-index',action='store_true',help='Use an actuated Wuj
 parser.add_argument('--staged-index',action='store_true',help='Insert the index mounting jig axially only for clasp closure')
 parser.add_argument('--index-depth-mm',type=float,default=0.)
 parser.add_argument('--hold-at-overlap',action='store_true',help='Stop orbital feed when both clasp edges enter the approach window')
+parser.add_argument('--loaded-index-clasp',action='store_true',help='Require simultaneous fabric contact by the Wuji finger before clasp engagement')
+parser.add_argument('--index-shift-ms',type=int,default=0)
+parser.add_argument('--press-after-feed',action='store_true',help='Insert the staged digit after detecting clasp overlap')
+parser.add_argument('--track-tab',action='store_true',help='Servo the index jig toward the clasp and count only contact near the clasp')
+parser.add_argument('--radial-press',action='store_true',help='Approach from outside the winding surface along its normal')
+parser.add_argument('--brake-window-mm',type=float,default=14.,help='Distance to begin holding the roll while the digit closes the remaining gap')
+parser.add_argument('--orbit-trace',type=Path,help='Transfer measured angle, radial excursion and axial excursion from a dual-G1 swept trajectory')
+parser.add_argument('--two-digit',action='store_true',help='Use the measured Wuji index and middle finger mounting transform to press across the tab')
+parser.add_argument('--align-feed',action='store_true',help='Adjust roll phase and axial position from the two measured tab edges')
 args = parser.parse_args()
+if args.track_tab and not args.press_after_feed:
+    parser.error('Tracking requires feedback insertion')
+if args.radial_press and not args.track_tab:
+    parser.error('Radial pressing requires tab tracking')
+if args.two_digit and not args.staged_index:
+    parser.error('Two-digit pressing requires the staged mounting jig')
+if args.align_feed and (not args.track_tab or args.orbit_trace):
+    parser.error('Feedback roll alignment requires tab tracking on the independent mandrel bench')
+if args.press_after_feed and not (args.loaded_index_clasp and args.hold_at_overlap):
+    parser.error('Feedback insertion requires loaded clasp and feed hold')
+if (args.loaded_index_clasp or args.index_shift_ms) and not args.wuji_index:
+    parser.error('Index timing and loaded closure require the Wuji digit')
 if args.contact_press and (args.pinch_assist or not args.clasp):
     parser.error('Use contact press with clasp and without applied pinch forces')
 if args.guided_pad and not args.contact_press:
@@ -61,6 +83,8 @@ if args.wuji_index:
     asset=ET.SubElement(root,'asset')
     actuators=ET.SubElement(root,'actuator')
     finger=copy.deepcopy(src.find(".//body[@name='g1_b/wuji_right/r_index_finger_proximal']"))
+    index_position=np.fromstring(finger.get('pos'),sep=' ')
+    index_rotation=Rotation.from_quat(np.roll(np.fromstring(finger.get('quat'),sep=' '),-1))
     finger.set('pos',' '.join(map(str,tail+[-.027+args.index_depth_mm/1000,-.106,0.])))
     basis=np.array([[0.,1.,0.],[0.,0.,-1.],[-1.,0.,0.]])
     finger.set('quat',' '.join(map(str,np.roll(Rotation.from_matrix(basis).as_quat(),1))))
@@ -70,7 +94,20 @@ if args.wuji_index:
     else:
         world.append(finger)
     meshes=set()
-    for body in finger.iter('body'):
+    digits=[finger]
+    if args.two_digit:
+        middle=copy.deepcopy(src.find(".//body[@name='g1_b/wuji_right/r_middle_finger_proximal']"))
+        palm_rotation=Rotation.from_matrix(basis)*index_rotation.inv()
+        middle_delta=palm_rotation.apply(np.fromstring(middle.get('pos'),sep=' ')-index_position)
+        base=np.fromstring(finger.get('pos'),sep=' ')
+        base[2]-=.5*middle_delta[2]
+        finger.set('pos',' '.join(map(str,base)))
+        middle.set('pos',' '.join(map(str,base+middle_delta)))
+        middle_rotation=palm_rotation*Rotation.from_quat(np.roll(np.fromstring(middle.get('quat'),sep=' '),-1))
+        middle.set('quat',' '.join(map(str,np.roll(middle_rotation.as_quat(),1))))
+        mount.append(middle)
+        digits.append(middle)
+    for body in (body for digit in digits for body in digit.iter('body')):
         for geom in body.findall('geom'):
             if geom.get('contype')=='0':
                 body.remove(geom)
@@ -81,7 +118,8 @@ if args.wuji_index:
         if mesh.get('name') in meshes:
             asset.append(copy.deepcopy(mesh))
     for actuator in src.find('actuator'):
-        if actuator.get('name','').startswith('g1_b/wuji_right/r_FFJ'):
+        if actuator.get('name','').startswith('g1_b/wuji_right/r_FFJ') or (
+                args.two_digit and actuator.get('joint','').startswith('g1_b/wuji_right/r_middle_finger_')):
             actuators.append(copy.deepcopy(actuator))
 if args.contact_press:
     press=ET.SubElement(world,'body',name='overlap_press',mocap='true',
@@ -114,34 +152,11 @@ if args.clasp:
         ET.SubElement(eq,'connect',body1=f'joint_bandage_strip_{vertex}',
                       body2=f'joint_bandage_strip_{vertex-2*clasp_row}',anchor='0 0 0',
                       active='false',solref='.003 1',solimp='.99 .999 .0001')
-m = mujoco.MjModel.from_xml_string(ET.tostring(root,encoding='unicode'))
 if args.precut:
-    # Duplicate one material row. Connect both ends during winding, then let
-    # the remnant stay on the core when the clasped band separates.
-    cut = len(points)//2 - 1 - 89
     if clasp_row >= 89:
         parser.error('Clasp must lie on the retained 89-row length')
-    if cut < 1:
-        parser.error('Insufficient material before clasp')
-    import copy
-    remnant = copy.deepcopy(strip)
-    remnant.set('name','roll_remnant')
-    world.append(remnant)
-    for mesh, pts in ((remnant,points[:2*cut+2]),(strip,points[2*cut:])):
-        mesh.set('point',' '.join(str(v) for v in pts.flat))
-        mesh.set('mass',str(float(strip.get('mass'))*(len(pts)-2)/(len(points)-2)))
-        mesh.set('element',' '.join(str(v) for i in range(len(pts)//2-1)
-                 for v in (2*i,2*i+1,2*i+2,2*i+1,2*i+3,2*i+2)))
-    for link in eq:
-        for attr in ('body1','body2'):
-            name = link.get(attr,'')
-            if name.startswith('joint_bandage_strip_'):
-                idx = int(name.rsplit('_',1)[1])
-                link.set(attr,f'roll_remnant_{idx}' if idx<2*cut else f'joint_bandage_strip_{idx-2*cut}')
-    for side in (0,1):
-        ET.SubElement(eq,'connect',body1=f'joint_bandage_strip_{side}',body2=f'roll_remnant_{2*cut+side}',
-                      anchor='0 0 0',solref='.003 1',solimp='.99 .999 .0001')
-    m = mujoco.MjModel.from_xml_string(ET.tostring(root,encoding='unicode'))
+    split_strip(root,strip,points,89)
+m = mujoco.MjModel.from_xml_string(ET.tostring(root,encoding='unicode'))
 flex_id=mujoco.mj_name2id(m,mujoco.mjtObj.mjOBJ_FLEX,'joint_bandage_strip')
 fabric=slice(m.flex_vertadr[flex_id],m.flex_vertadr[flex_id]+m.flex_vertnum[flex_id])
 if args.clasp:
@@ -152,21 +167,61 @@ engaged = None
 hold_gap = 0.
 press_start = None
 orbit_stop = None
+index_approach = None
+alignment_angle=None
+alignment_height=0.
 closest_clasp_gap = np.inf
 closest_clasp_delta = None
+closest_info = None
+normal=0.
 peak_press_n = 0.
 press_contact_samples = 0
 if args.contact_press:
     pad_id=m.geom('press_pad').id
     pad_mocap=m.body_mocapid[m.body('overlap_press').id]
 hold_winding_error = 0.
+if args.orbit_trace:
+    trace=json.loads(args.orbit_trace.read_text())['interpolation_samples']
+    angles=np.unwrap([r['spool_angle'] for r in trace])
+    angles-=angles[0]
+    radius=.001*np.asarray([r['radial_mm'] for r in trace])
+    axial=.001*np.asarray([r['axial_error_mm'] for r in trace])
+    trace_progress=np.linspace(0,1,len(trace))
 for step in range(8000 if args.withdraw else 3500 if args.release_tail else 3000):
     if args.wuji_index:
+        phase=step-args.index_shift_ms
+        if args.press_after_feed:
+            if args.track_tab and index_approach is None and step>1000:
+                strip_line=d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1][:clasp_row+1].mean(axis=1)[:,:2]-center
+                winding=np.unwrap(np.arctan2(strip_line[:,1],strip_line[:,0]))
+                if winding[-1]-winding[0]>1.7*np.pi:
+                    index_approach=step
+            trigger=index_approach if args.track_tab else orbit_stop
+            phase=0 if trigger is None else step-trigger+1400
+        retract=2200 if not args.press_after_feed else phase+max(0,2500-step)
         if args.staged_index:
-            travel=np.clip((step-1400)/180.,0.,1.)*np.clip((2200-step)/180.,0.,1.)
+            travel=np.clip((phase-1400)/180.,0.,1.)*np.clip((retract-phase)/180.,0.,1.)
             d.mocap_pos[m.body_mocapid[m.body('finger_mount').id],2]=-.15*(1-travel**2*(3-2*travel))
-        ramp=np.clip((step-1490)/120.,0.,1.)*np.clip((2200-step)/120.,0.,1.)
-        d.ctrl[:]=ramp*np.array([.19,0.,.15,.09])
+            if args.radial_press:
+                jig=d.mocap_pos[m.body_mocapid[m.body('finger_mount').id]]
+                jig[2]=0.
+                if index_approach is None:
+                    jig[0]=-.065
+            if args.track_tab and index_approach is not None and engaged is None and step<2450:
+                rows=d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1]
+                anchor=rows[0].mean(axis=0)
+                target=rows[clasp_row].mean(axis=0)
+                outward=target[:2]-center
+                outward/=max(np.linalg.norm(outward),1.e-9)
+                goal=.5*(anchor[:2]+target[:2])+.004*outward
+                error=goal-d.site('g1_b/wuji_right/r_index_finger_tip').xpos[:2]
+                jig=d.mocap_pos[m.body_mocapid[m.body('finger_mount').id]]
+                limit=.070 if args.radial_press else .055
+                jig[:2]=np.clip(jig[:2]+error*min(.04,.00025/max(np.linalg.norm(error),1.e-9)),-limit,limit)
+            if args.radial_press and (engaged is not None or step>=2450):
+                jig[0]=max(-.070,jig[0]-.00035)
+        ramp=np.clip((phase-1490)/120.,0.,1.)*np.clip((retract-phase)/120.,0.,1.)
+        d.ctrl[:]=ramp*np.tile([.19,0.,.15,.09],len(d.ctrl)//4)
     if args.pinch_assist:
         d.xfrc_applied[:] = 0.
     if args.clasp and engaged is None and 1500 <= step < 2500:
@@ -179,7 +234,8 @@ for step in range(8000 if args.withdraw else 3500 if args.release_tail else 3000
             if gap<closest_clasp_gap:
                 closest_clasp_gap=gap
                 closest_clasp_delta=edge_delta.copy()
-            if args.hold_at_overlap and orbit_stop is None and gap<=.014:
+                closest_info=dict(time_s=float(d.time),finger_normal_n=float(normal),gap_mm=1000*gap)
+            if args.hold_at_overlap and orbit_stop is None and gap<=.001*args.brake_window_mm:
                 orbit_stop=step
         if args.contact_press and press_start is None and arc[-1]-arc[0]>1.9*np.pi and np.linalg.norm(rows[0]-rows[clasp_row],axis=1).max()<.014:
             press_start=step
@@ -191,7 +247,8 @@ for step in range(8000 if args.withdraw else 3500 if args.release_tail else 3000
                     force=diff[side]*min(80.,.4/max(np.linalg.norm(diff[side]),1.e-9))
                     d.xfrc_applied[bodies[clasp_row,side],:3] = force
                     d.xfrc_applied[bodies[0,side],:3] = -force
-        if arc[-1]-arc[0] > 1.9*np.pi and np.linalg.norm(rows[0]-rows[clasp_row],axis=1).max() <= .003:
+        if (arc[-1]-arc[0] > 1.9*np.pi and np.linalg.norm(rows[0]-rows[clasp_row],axis=1).max() <= .003
+            and (not args.loaded_index_clasp or normal>.01)):
             d.eq_active[4:6] = 1
             engaged = float(d.time)
     if args.release_tail and step == 2500:
@@ -203,8 +260,26 @@ for step in range(8000 if args.withdraw else 3500 if args.release_tail else 3000
                 d.eq_active[:2] = 0
     u = min((orbit_stop if orbit_stop is not None else step)/2500.,1.)
     angle = 2*np.pi*u*u*(3-2*u)*(1.4 if args.overlap else 1.)
+    if args.orbit_trace:
+        phase=u*u*(3-2*u)
+        angle=np.interp(phase,trace_progress,angles)
+    if args.align_feed and index_approach is not None:
+        rows=d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1]
+        a,b=rows[[0,clasp_row]].mean(axis=1)
+        if alignment_angle is None:
+            alignment_angle=angle
+        if step<2450 and engaged is None:
+            ra,rb=a[:2]-center,b[:2]-center
+            error=np.arctan2(rb[0]*ra[1]-rb[1]*ra[0],rb@ra)
+            alignment_angle+=np.clip(.025*error,-.002,.007)
+            alignment_height=np.clip(alignment_height+np.clip(.015*(a[2]-b[2]),-.00012,.00012),-.024,.024)
+        angle=alignment_angle
+        d.mocap_pos[0,2]=alignment_height
     rot = np.array([[np.cos(angle),-np.sin(angle)],[np.sin(angle),np.cos(angle)]])
     d.mocap_pos[0,:2] = center - rot@center
+    if args.orbit_trace:
+        d.mocap_pos[0,:2]-=(rot@center)/np.linalg.norm(center)*(np.interp(phase,trace_progress,radius)-radius[0])
+        d.mocap_pos[0,2]=np.interp(phase,trace_progress,axial)-axial[0]
     if args.withdraw and step>=2500:
         progress=min((step-2500)/500.,1.)
         d.mocap_pos[0,:2] -= .20*(rot@center)/np.linalg.norm(center)*progress**2*(3-2*progress)
@@ -213,6 +288,12 @@ for step in range(8000 if args.withdraw else 3500 if args.release_tail else 3000
         normal=0.
         for ci,c in enumerate(d.contact):
             if flex_id in c.flex and any(g>=0 and m.body(m.geom_bodyid[g]).name.startswith('g1_b/wuji_right/') for g in c.geom):
+                if args.track_tab:
+                    tab=d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1][clasp_row]
+                    segment=tab[1]-tab[0]
+                    closest=tab[0]+segment*np.clip((c.pos-tab[0])@segment/max(segment@segment,1.e-12),0,1)
+                    if np.linalg.norm(c.pos-closest)>.006:
+                        continue
                 wrench=np.zeros(6)
                 mujoco.mj_contactForce(m,d,ci,wrench)
                 normal+=wrench[0]
@@ -283,8 +364,23 @@ suffix += '_precut' if args.precut else ''
 suffix += '_pinch' if args.pinch_assist else ''
 if args.wuji_index:
     suffix += '_wujiindex'
+    if args.two_digit:
+        suffix += '_twodigit'
+    if args.loaded_index_clasp:
+        suffix += f'_loaded{args.index_shift_ms}ms'
+        if args.press_after_feed:
+            suffix += '_feedback'
+        if args.track_tab:
+            suffix += '_tracktab'
+        if args.radial_press:
+            suffix += '_radial'
+        if args.align_feed:
+            suffix += '_alignfeed'
+        report['closest_overlap']=closest_info
     if args.hold_at_overlap:
         suffix += '_hold'
+        if args.brake_window_mm!=14.:
+            suffix += f'{args.brake_window_mm:g}mm'
         report['feed_stop_s']=None if orbit_stop is None else orbit_stop*.001
     report['closest_clasp_edge_delta_mm']=None if closest_clasp_delta is None else (1000*closest_clasp_delta).tolist()
     suffix += '_staged' if args.staged_index else ''
@@ -300,5 +396,10 @@ if args.withdraw:
     suffix += '_withdraw'
     report.update(free_hold_duration_s=5.,free_hold_max_abs_radial_gap_mm=hold_gap*1000,
                   free_hold_max_winding_error_turns=hold_winding_error)
+if args.orbit_trace:
+    report['transferred_spool_path']=dict(source=args.orbit_trace.name,turns=float(angles[-1]/(2*np.pi)),
+                                          initial_radius_offset_mm=float(1000*(np.linalg.norm(center)-radius[0])))
+    import hashlib
+    suffix+='_trace'+hashlib.sha256(args.orbit_trace.read_bytes()).hexdigest()[:10]
 (OUT/f'spool_orbit_world_frame{suffix}_bench.json').write_text(json.dumps(report,indent=2)+'\n')
 print(json.dumps(report))
