@@ -47,7 +47,10 @@ def coupled(path):
             "stop_initial_hand_penetration_mm","stop_peak_hand_penetration_mm","stop_peak_normal_n",
             "support_initial_penetration_mm","support_preloss_penetration_mm","support_worst",
             "support_other_penetration_mm","support_peak_single_contact_n",
-            "longest_continuous_opposed_arc_turns","net_opposed_arc_all_turns")
+            "longest_continuous_opposed_arc_turns","net_opposed_arc_all_turns",
+            "receiving_source","receiving_pad_contact_s","receiving_opposed_contact_s","longest_loaded_support_dressing_and_carry_s",
+            "longest_simultaneous_dual_grip_s","receiving_transfer_ready","worst_b_self_contact",
+            "initial_dressing_to_skin_gap_mm","longest_loaded_dressing_on_wound_during_carry_s")
     result = {key: report[key] for key in keys if key in report}
     result["file"] = path.name
     result["scope"] = report["scope"]
@@ -67,6 +70,10 @@ def coupled(path):
             "no_tested_b_self_penetration":report["peak_b_self_penetration_mm"]<=1.e-6,
             "no_unintended_support_penetration":report.get("support_other_penetration_mm",0.)<=1.e-6,
             "four_hands_made_task_contact":all(t>0. for t in report["hand_object_contact_s"].values()),
+            "support_dressing_and_carry_loaded_together":(report["longest_loaded_support_dressing_and_carry_s"]>=.1-1.e-8
+                if "longest_loaded_support_dressing_and_carry_s" in report else None),
+            "supported_dressing_on_wound_while_carrying":(report["longest_loaded_dressing_on_wound_during_carry_s"]>=.1-1.e-8
+                if "longest_loaded_dressing_on_wound_during_carry_s" in report else None),
             "pressed_mechanical_snap":report["engaged_s"] is not None and report["snap_peak_right_hand_press_n"]>.01
                                       and not any(report["ideal_seam_constraints_active"]),
             "released_and_retained_for_five_seconds":bool(report["tail_fixtures_released"] and report["snap_seated_at_end"]

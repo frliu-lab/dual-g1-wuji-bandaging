@@ -493,6 +493,10 @@ SELECTED=list(dict.fromkeys(SELECTED))
 SELECTED.append('bandage_v0/wuji_snap_coupon.json')
 SELECTED.append('bandage_v0/receiving_hand_load_trials.json')
 SELECTED.append('bandage_v0/receiving_hand_approach_verification.json')
+SELECTED.extend(p.relative_to(OUT).as_posix() for p in sorted((OUT/'bandage_v0').glob('dressing_wound_*.json')))
+pickup_manifest=OUT/'bandage_v0/joint_dressing_pickup_sustained_one_second_demo_manifest.json'
+pickup_record=pickup_manifest.with_name(json.loads(pickup_manifest.read_text())['source_pilot'])
+SELECTED.extend(p.relative_to(OUT).as_posix() for p in (pickup_record,pickup_record.with_name(pickup_record.stem+'_final_state.npz')))
 SELECTED.append('bandage_v0/prewrapped_cloth_snap.json')
 SELECTED.extend(p.relative_to(OUT).as_posix() for p in sorted((OUT/'bandage_v0').glob('prewrapped_snap_profile*.json')))
 SELECTED.extend(p.relative_to(OUT).as_posix() for p in sorted((OUT/'bandage_v0').glob('dual_spool_receiving_grasp_screen*.json')))
@@ -636,6 +640,8 @@ SOURCE_CODE = [
     'work/bandage_hierarchy/screen_roll_handoff.py',
     'work/bandage_hierarchy/probe_receiving_grasp.py',
     'work/bandage_hierarchy/assist_receiving_hand.py',
+    'work/bandage_hierarchy/screen_dressing_placement.py',
+    'work/bandage_hierarchy/check_dressing_delivery.py',
     'work/bandage_hierarchy/summarize_receiving_grasp.py',
     'work/bandage_hierarchy/route_support.py',
     'work/bandage_hierarchy/close_spool_orbit.py',

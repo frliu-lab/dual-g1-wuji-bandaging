@@ -5,7 +5,7 @@ from pathlib import Path
 
 def summarize(directory):
     results=[]
-    for p in sorted(directory.glob("dual_spool_receiving_grasp_screen*late_sensor*.json")):
+    for p in sorted(directory.glob("dual_spool_receiving_grasp_screen*_sensor*.json")):
         record=json.loads(p.read_text())
         candidates=[(s["path_fraction"],c) for s in record["samples"] for c in s["candidates"]]
         poses=[]
@@ -19,7 +19,8 @@ def summarize(directory):
                               best_loaded_time_s=best["opposed_within_5mm_s"],
                               straight_path_penetration_mm=c["straight_joint_approach"]["unintended_penetration_mm"],
                               local_approaches_tested=len(approaches),local_approaches_passed=sum(t["passed"] for t in approaches)))
-        results.append(dict(file=p.name,candidates=len(candidates),qualified_static_poses=poses))
+        results.append(dict(file=p.name,screened_path_fractions=[s["path_fraction"] for s in record["samples"]],
+                            candidates=len(candidates),qualified_static_poses=poses))
     return dict(scope="Stationary reel poses on a prescribed trajectory. Gravity trials isolate the receiving right hand, with a fixed wrist and no cloth load. Local approaches start near the handoff pose.",
                 trials=results)
 

@@ -132,6 +132,18 @@ parser.add_argument("--tripod-handoff",action="store_true",help="Add a staggered
 parser.add_argument("--gravity-handoff",action="store_true",help="Align the receiving pinch line with the projected gravity vector")
 parser.add_argument("--verify-handoff-paths",action="store_true",help="Reconstruct and independently replay archived local approaches on the double-ended reel")
 parser.add_argument("--receiving-approach",type=Path,help="Guide the right hand along an archived local approach while the left hand carries the reel")
+parser.add_argument("--receiver-mass-g",type=float,default=30.,help="Simulated mass of the second handle in grams")
+parser.add_argument("--verify-roles",action="store_true",help="Measure simultaneous loaded support, dressing contact and carrying during winding")
+parser.add_argument("--follow-dressing",action="store_true",help="Track the initial dressing contact in the moving forearm frame with A's right arm")
+parser.add_argument("--screen-dressing-placement",action="store_true",help="Audit and solve contact poses for placing the grasped dressing at the wound")
+parser.add_argument("--probe-dressing-delivery",type=Path,help="Drive a screened dressing delivery with the dressing released to gravity")
+parser.add_argument("--pickup-delivery-seed",action="store_true",help="Start the placement subtask from the verified lifted-dressing checkpoint for robot A and the dressing")
+parser.add_argument("--wbc-delivery",action="store_true",help="Run joint inverse-dynamics WBC for force-gated delivery from the verified pickup")
+parser.add_argument("--dressing-tactile-feedback",action="store_true",help="Track the held dressing with measured finger forces during WBC delivery")
+parser.add_argument("--refine-delivery-path",type=Path,help="Subdivide previously screened placement paths and refine the transfer waypoint")
+parser.add_argument("--delivery-standoff-m",type=float,default=0.,help="Stage B and the held spool together farther from the wound during A's dressing placement")
+parser.add_argument("--dressing-base-shift",type=float,default=0.,help="Forward stance offset of the supporting robot for placement screening, in metres")
+parser.add_argument("--receiving-onset",type=float,default=0.,help="Wait until this fraction of the nominal orbit before guiding the receiving wrist")
 parser.add_argument("--finger-stop-mm",type=float,default=0.,help="Prototype with rounded axial finger stops placed outside the registered hand")
 parser.add_argument("--reference-record",type=Path,help="Transfer actuator targets from a previous grasp-search result")
 parser.add_argument("trajectory", type=Path)
@@ -405,8 +417,10 @@ root = build(drum_turns=3)
 strip = root.find(".//flexcomp")
 spool = root.find(".//body[@name='bandage_spool']")
 if args.opposite_handle:
+    if not np.isfinite(args.receiver_mass_g) or args.receiver_mass_g<=0: parser.error("Receiving handle mass must be positive")
     second=copy.deepcopy(spool.find("geom[@name='bandage_handle_prototype']"))
     second.set("name","receiving_handle_prototype")
+    second.set("mass",str(args.receiver_mass_g/1000))
     second.set("pos","0 0 -.065")
     spool.append(second)
 if args.finger_stop_mm:
@@ -564,6 +578,46 @@ else:
     def fabric_rows(d):
         return d.flexvert_xpos[cloth].reshape(-1,2,3)[::-1]
 data = copy_robot_pose(model,sim,state.qpos)
+pickup_errors=None
+if args.pickup_delivery_seed:
+    if not (args.screen_dressing_placement or args.probe_dressing_delivery): parser.error("Pickup checkpoint is for the dressing placement subtask")
+    from check_dressing_delivery import pickup_seed
+    pickup_errors=pickup_seed(OUT,sim,data)
+seed_suffix="_pickup" if args.pickup_delivery_seed else ""
+if args.delivery_standoff_m:
+    if not (args.screen_dressing_placement or args.probe_dressing_delivery) or not 0.<args.delivery_standoff_m<=.3:
+        parser.error("Standoff is a placement-stage layout and must be at most 0.3 m")
+    mujoco.mj_forward(sim,data)
+    away=data.body("g1_b/pelvis").xpos[:2]-data.geom("manikin_forearm").xpos[:2]
+    shift=args.delivery_standoff_m*away/np.linalg.norm(away)
+    for joint_name in ("g1_b/floating_base","bandage_spool_free"):
+        data.joint(joint_name).qpos[:2]+=shift
+    mujoco.mj_forward(sim,data)
+    seed_suffix+=f"_park{1000*args.delivery_standoff_m:g}"
+if args.probe_dressing_delivery:
+    from check_dressing_delivery import run
+    plan=json.loads(args.probe_dressing_delivery.read_text())
+    if not args.support_feedback or plan["base_offset_m"]!=0.: parser.error("Physical delivery requires the registered grasp and original stance")
+    if plan.get("pickup_checkpoint",False)!=args.pickup_delivery_seed: parser.error("Mismatched dressing placement seed")
+    if plan.get("b_standoff_m",0.)!=args.delivery_standoff_m: parser.error("Mismatched B placement-stage layout")
+    if args.wbc_delivery and not pickup_errors: parser.error("WBC delivery needs the verified pickup checkpoint")
+    if args.dressing_tactile_feedback and not args.wbc_delivery: parser.error("Tactile delivery feedback requires WBC")
+    evidence=run(root,sim,data,plan,pickup_errors,args.wbc_delivery,args.dressing_tactile_feedback)
+    if args.wbc_delivery: seed_suffix+="_wbc"
+    if args.dressing_tactile_feedback: seed_suffix+="_tactile"
+    (OUT/f"dressing_wound_free_delivery{seed_suffix}.json").write_text(json.dumps(evidence,indent=2)+"\n")
+    raise SystemExit(0)
+if args.screen_dressing_placement:
+    if not args.support_feedback: parser.error("Dressing placement requires the grasped dressing seed")
+    from screen_dressing_placement import screen
+    mujoco.mj_forward(sim,data)
+    plan=json.loads(args.refine_delivery_path.read_text()) if args.refine_delivery_path else None
+    placement=screen(sim,data,args.dressing_base_shift,repair_endpoint=args.pickup_delivery_seed,refine_plan=plan)
+    if plan: seed_suffix+="_refined"
+    placement["pickup_checkpoint"]=args.pickup_delivery_seed
+    placement["b_standoff_m"]=args.delivery_standoff_m
+    (OUT/f"dressing_wound_placement_screen_{args.dressing_base_shift:g}m{seed_suffix}.json").write_text(json.dumps(placement,indent=2)+"\n")
+    raise SystemExit(0)
 if args.isolate_handle:
     data.eq_active[:]=0
     sim.flex_contype[:]=0
@@ -649,8 +703,12 @@ receiving=None
 if args.receiving_approach:
     if not (args.opposite_handle and args.contact_grasp and args.gate_guide and args.guard_step):
         parser.error("Receiving assistance requires a free double-ended reel and guarded phase-gated guidance")
+    if args.clearance_watch or args.dynamic_arms:
+        parser.error("Receiving reference replay requires prescribed arms and sole control of the guide before closure")
     from assist_receiving_hand import ReceivingAssist
     receiving=ReceivingAssist(args.receiving_approach,sim,data,names,tracks,np.array([f["position_m"] for f in frames]),relative,wrist)
+    if not 0.<=args.receiving_onset<receiving.fraction: parser.error("Receiving onset must precede the handoff")
+    receiver_started=False
 tip_site=sim.site("g1_b/wuji_right/r_index_finger_tip").id
 if args.contact_finish:
     finish_body=sim.body("g1_b/wuji_right/r_index_finger_distal").id
@@ -665,7 +723,7 @@ if args.handoff_screen_only:
     if args.verify_handoff_paths:
         if not args.opposite_handle: parser.error("Path verification requires the double-ended reel")
         from probe_receiving_grasp import verify_saved_paths
-        records=[(p.name,json.loads(p.read_text())) for p in sorted(OUT.glob("dual_spool_receiving_grasp_screen_opposite*late_sensor*.json"))]
+        records=[(p.name,json.loads(p.read_text())) for p in sorted(OUT.glob("dual_spool_receiving_grasp_screen_opposite*_sensor*.json"))]
         verified=verify_saved_paths(sim,data,names,tracks,positions,relative,wrist,records)
         (OUT/"receiving_hand_approach_verification.json").write_text(json.dumps(verified,indent=2)+"\n")
         raise SystemExit(0)
@@ -700,12 +758,19 @@ if args.search_reference:
     searched_refs=np.split(searched,np.cumsum([len(digit[0]) for digit in grip_digits])[:-1])
 peak_pen=0.
 peak_self_pen=0.
+worst_self=None
 middle_spool_pen=0.
 worst_pair=[]
 max_turns=0.
 nearest_material=None
 hand_prefixes=("g1_a/wuji_left/","g1_a/wuji_right/","g1_b/wuji_left/","g1_b/wuji_right/")
 hand_frames=np.zeros(4,dtype=int)
+roles_longest=roles_streak=0.
+placed_longest=placed_streak=0.
+if args.verify_roles:
+    audited_pad=sim.geom("dressing_pad_contact").id
+    audited_skin=sim.geom("manikin_forearm").id
+    initial_pad_to_skin_mm=1000*mujoco.mj_geomDistance(sim,data,audited_pad,audited_skin,1.,None)
 free_hold_gap=0.
 free_hold_error=0.
 release_observation_s=0.
@@ -737,6 +802,29 @@ if args.settle_palm:
     rest_arm=state.body("training_forearm_dynamic")
     palm_local=rest_arm.xmat.reshape(3,3).T@(initial_palm-rest_arm.xpos)
     support_integral=np.zeros(3)
+if args.follow_dressing:
+    if not (args.support_feedback and args.verify_roles): parser.error("Dressing tracking requires the placed dressing and role force measurements")
+    right_ids=[j for j in range(sim.njnt) if sim.joint(j).name.startswith(("g1_a/right_shoulder","g1_a/right_elbow","g1_a/right_wrist"))]
+    rq,rv=sim.jnt_qposadr[right_ids],sim.jnt_dofadr[right_ids]
+    right_pose=data.qpos[rq].copy()
+    dress_geom=sim.geom("dressing_pad_contact").id
+    right_surfaces=[g for g in range(sim.ngeom) if sim.geom_contype[g] and sim.body(sim.geom_bodyid[g]).name.startswith("g1_a/wuji_right/")]
+    closest=min(right_surfaces,key=lambda g:mujoco.mj_geomDistance(sim,data,g,dress_geom,.5,None))
+    pts=np.zeros(6)
+    initial_gap=mujoco.mj_geomDistance(sim,data,closest,dress_geom,.5,pts)
+    pad_skin_gap=mujoco.mj_geomDistance(sim,data,dress_geom,sim.geom("manikin_forearm").id,1.,None)
+    if pad_skin_gap>.005:
+        parser.error(f"Dressing is {1000*pad_skin_gap:.1f} mm away from skin; complete placement before tracking it")
+    touch_body=sim.geom_bodyid[closest]
+    point_local=data.xmat[touch_body].reshape(3,3).T@(pts[:3]-data.xpos[touch_body])
+    arm0=data.body("training_forearm_dynamic")
+    seed_rot=arm0.xmat.reshape(3,3)
+    anchor_local=seed_rot.T@(pts[:3]-arm0.xpos)
+    target_rot=seed_rot.T@data.xmat[touch_body].reshape(3,3)
+    inward=seed_rot.T@(data.geom_xpos[dress_geom]-data.body("g1_a/wuji_right/r_wrist").xpos)
+    inward/=max(np.linalg.norm(inward),1.e-9)
+    compression=0.
+    previous_dressing_load=0.
 carry_geoms=[g for g in range(sim.ngeom) if sim.geom_contype[g] and
              sim.body(sim.geom_bodyid[g]).name.startswith(("g1_b/wuji_left/","g1_b/left_elbow","g1_b/left_wrist"))]
 carry_jac=np.zeros((3,sim.nv))
@@ -886,6 +974,24 @@ for step in range(round((duration+transfer_duration)/dt)):
         new=np.clip(a_pose+dt*np.clip(rate,-.7,.7),*sim.jnt_range[a_left].T)
         data.qvel[a_v]=(new-a_pose)/dt
         data.qpos[a_q]=a_pose=new
+    if args.follow_dressing:
+        data.qpos[rq]=right_pose
+        mujoco.mj_kinematics(sim,data)
+        mujoco.mj_comPos(sim,data)
+        arm=data.body("training_forearm_dynamic")
+        R=arm.xmat.reshape(3,3)
+        current=data.xpos[touch_body]+data.xmat[touch_body].reshape(3,3)@point_local
+        compression=np.clip(compression+dt*np.clip(.003*(.45-previous_dressing_load),-.008,.003),-.005,.008)
+        err=arm.xpos+R@(anchor_local+compression*inward)-current
+        rot_err=Rotation.from_matrix(R@target_rot@data.xmat[touch_body].reshape(3,3).T).as_rotvec()
+        j1,j2=np.zeros((3,sim.nv)),np.zeros((3,sim.nv))
+        mujoco.mj_jac(sim,data,j1,j2,current,touch_body)
+        M=np.vstack((j1[:,rv],.05*j2[:,rv],.014*np.eye(len(rv))))
+        target=np.r_[9.*err,.35*rot_err,np.zeros(len(rv))]
+        rate=np.clip(np.linalg.lstsq(M,target,rcond=None)[0],-.75,.75)
+        nxt=np.clip(right_pose+dt*rate,*sim.jnt_range[right_ids].T)
+        data.qvel[rv]=(nxt-right_pose)/dt
+        data.qpos[rq]=right_pose=nxt
     mujoco.mj_kinematics(sim,data)
     orient=data.body(wrist).xmat.reshape(3,3) @ relative.T
     commanded_spool=(1-f)*positions[i]+f*positions[i+1]
@@ -1006,10 +1112,12 @@ for step in range(round((duration+transfer_duration)/dt)):
         data.mocap_pos[handle]=commanded_spool
         data.mocap_quat[handle]=np.roll(Rotation.from_matrix(orient).as_quat(),1)
     run_guide=args.guide_tab and (not args.gate_guide or (first_grasp_loss is None and carried_turns_peak>=.78 and material_turns_before_slip>=.75))
-    if receiving and not run_guide:
-        if guide_active:
+    if receiving and not receiving.transfer_ready: run_guide=False
+    if receiving and not run_guide and progress/(len(frames)-1)>=args.receiving_onset and (receiver_started or first_grasp_loss is None):
+        if guide_active or not receiver_started:
             receiving.previous=data.qpos[receiving.q].copy()
-        receiving.advance(sim,data,progress/(len(frames)-1),dt)
+        receiver_started=True
+        receiving.advance(sim,data,progress/(len(frames)-1),dt,lost=first_grasp_loss is not None)
     if run_guide or args.clearance_watch:
         if args.gate_guide and not guide_active and not args.clearance_watch:
             guide_pose=data.qpos[guide_q].copy()
@@ -1327,7 +1435,6 @@ for step in range(round((duration+transfer_duration)/dt)):
             forecast_history.append(dict(t_s=t,choice=choice,costs=costs,bias=forecast_bias.tolist()))
         data.ctrl[forecast_acts]=np.clip(nominal_ctrl+forecast_bias,*sim.actuator_ctrlrange[forecast_acts].T)
     mujoco.mj_step(sim,data)
-    if receiving: receiving.observe(sim,data,dt)
     if any(data.warning[int(w)].number for w in (mujoco.mjtWarning.mjWARN_BADQACC,mujoco.mjtWarning.mjWARN_BADQVEL,mujoco.mjtWarning.mjWARN_BADQPOS)) or data.time<t:
         numerical_failure=t
         break
@@ -1396,6 +1503,8 @@ for step in range(round((duration+transfer_duration)/dt)):
     snap_press=0.
     segment=tab[1]-tab[0]
     hands=set()
+    role_loads=np.zeros(2)
+    pad_skin_load=right_pad_load=0.
     hand_on_strip=False
     digit_load=np.zeros(2)
     brace_loaded=False
@@ -1448,6 +1557,7 @@ for step in range(round((duration+transfer_duration)/dt)):
             bnames=[sim.body(sim.geom_bodyid[g]).name for g in c.geom]
             if all(n.startswith("g1_b/") for n in bnames):
                 peak_self_pen=-c.dist
+                worst_self=dict(time_s=t,bodies=bnames)
         if min(c.geom)>=0 and -c.dist>middle_spool_pen:
             bodies=[sim.body(sim.geom_bodyid[g]).name for g in c.geom]
             if any(n in ("bandage_spool","payout_drum") for n in bodies) and any(n.startswith("g1_b/wuji_right/r_middle") for n in bodies):
@@ -1461,6 +1571,18 @@ for step in range(round((duration+transfer_duration)/dt)):
                     digit_normals[digit_index]=c.frame[:3].copy()*(1 if c.geom[0]==sim.geom("bandage_handle_prototype").id else -1)
         if c.dist<=0:
             body_names=[sim.body(sim.geom_bodyid[g]).name for g in c.geom if g>=0]
+            if args.verify_roles:
+                if audited_pad in c.geom and (audited_skin in c.geom or any(n.startswith("g1_a/wuji_right/") for n in body_names)):
+                    measured=np.zeros(6)
+                    mujoco.mj_contactForce(sim,data,ci,measured)
+                    if audited_skin in c.geom: pad_skin_load+=max(0.,measured[0])
+                    else: right_pad_load+=max(0.,measured[0])
+                support=any(n.startswith("g1_a/wuji_left/") for n in body_names) and "training_forearm_dynamic" in body_names
+                dressing=any(n.startswith("g1_a/wuji_right/") for n in body_names) and ("dressing_pad" in body_names or not cloth_ids.isdisjoint(c.flex))
+                if support or dressing:
+                    wrench=np.zeros(6)
+                    mujoco.mj_contactForce(sim,data,ci,wrench)
+                    role_loads[int(dressing)]+=max(0.,wrench[0])
             on_bandage=not cloth_ids.isdisjoint(c.flex) or any(n.startswith("snap_") for n in body_names)
             if on_bandage and any(n.startswith(hand_prefixes) for n in body_names):
                 hand_on_strip=True
@@ -1484,6 +1606,16 @@ for step in range(round((duration+transfer_duration)/dt)):
         hand_frames[i]+=1
     prior_opposition=opposition
     opposition=any(a!=b and u@v<-.5 for k,(a,u) in enumerate(contact_axes) for b,v in contact_axes[k+1:])
+    if receiving: receiving.observe(sim,data,dt,opposition and first_grasp_loss is None)
+    if args.verify_roles:
+        loaded=first_grasp_loss is None and abs(arc_increment)>1.e-8 and opposition and min(role_loads)>.1
+        if args.follow_dressing: previous_dressing_load+=min(1.,dt/.02)*(role_loads[1]-previous_dressing_load)
+        roles_streak=roles_streak+dt if loaded else 0.
+        roles_longest=max(roles_longest,roles_streak)
+        wound_local=data.geom_xmat[audited_pad].reshape(3,3).T@(data.geom("wound_target_visual").xpos-data.geom_xpos[audited_pad])
+        covers_wound=np.all(np.abs(wound_local[:2])<=sim.geom_size[audited_pad,:2])
+        placed_streak=placed_streak+dt if loaded and right_pad_load>.1 and pad_skin_load>.01 and covers_wound else 0.
+        placed_longest=max(placed_longest,placed_streak)
     if opposition and prior_opposition:
         arc_in_opposition+=arc_increment
     if args.contact_grasp and t>=.25 and motion_t<5.:
@@ -1553,7 +1685,7 @@ report=dict(scope="Prescribed robot joints and spool grasp, dynamic forearm and 
             nearest_material_overlap=nearest_material,hand_object_contact_s=dict(zip(hand_prefixes,hand_frames*dt)),
             free_hold_radial_error_mm=1000*free_hold_gap,free_hold_winding_error_turns=free_hold_error,
             spool_right_middle_penetration_mm=1000*middle_spool_pen,
-            peak_b_self_penetration_mm=1000*peak_self_pen,
+            peak_b_self_penetration_mm=1000*peak_self_pen,worst_b_self_contact=worst_self,
             warnings=data.warning.number.tolist(),samples=samples)
 report.update(numerical_failure_s=numerical_failure,completed_rollout=numerical_failure is None)
 report["release_observation_s"]=release_observation_s
@@ -1574,10 +1706,21 @@ if args.contact_grasp:
     if args.preload:
         report.update(stand_release_s=.25+transfer_duration,opposed_after_stand_release_s=free_opposed_s)
 suffix="_guide" if args.guide_tab else ""
+if args.verify_roles:
+    suffix+="_woundroles"
+    report["longest_loaded_support_dressing_and_carry_s"]=roles_longest
+    report.update(initial_dressing_to_skin_gap_mm=initial_pad_to_skin_mm,longest_loaded_dressing_on_wound_during_carry_s=placed_longest)
+if args.follow_dressing:
+    suffix+="_followpad"
+    report.update(dressing_contact_body=sim.body(touch_body).name,initial_dressing_surface_gap_mm=1000*initial_gap)
 if receiving:
-    suffix+="_receive"
+    suffix+="_receive_armclear_confirm"
+    if args.receiving_onset: suffix+=f"_at{args.receiving_onset:g}"
     report.update(receiving_source=args.receiving_approach.name,receiving_pad_contact_s=receiving.pad_seconds,
+                  longest_simultaneous_dual_grip_s=receiving.longest_dual_grip,receiving_transfer_ready=receiving.transfer_ready,
                   receiving_opposed_contact_s=receiving.opposed_seconds)
+if args.opposite_handle and args.receiver_mass_g!=30:
+    suffix+=f"_handle{args.receiver_mass_g:g}g"
 if args.arm_anchor:
     suffix+="_armhold"
 if args.follow_forearm:

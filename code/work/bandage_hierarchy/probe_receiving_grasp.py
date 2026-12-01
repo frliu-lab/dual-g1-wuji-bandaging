@@ -92,7 +92,12 @@ def approach(model, pose, handle, pads):
             else:
                 other=max(other,-c.dist)
         return pad,other
-    for outward in (axis,palm,axis/np.linalg.norm(axis)+palm/np.linalg.norm(palm)):
+    lateral=np.cross(axis/np.linalg.norm(axis),normals[0])
+    lateral/=max(np.linalg.norm(lateral),1.e-8)
+    directions=[axis,palm,axis/np.linalg.norm(axis)+palm/np.linalg.norm(palm)]
+    if np.linalg.norm(lateral)>.9:
+        directions.extend((lateral,-lateral,lateral+axis/np.linalg.norm(axis),-lateral+axis/np.linalg.norm(axis)))
+    for outward in directions:
         d.qpos[:]=pose.qpos
         retreat=outward/np.linalg.norm(outward)
         path=[d.qpos[q].tolist()]

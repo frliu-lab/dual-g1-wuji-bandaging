@@ -1,6 +1,12 @@
 # 双 G1 × Wuji 协作研究归档
 
-在双端卷轴的交接试验中，改用 Wuji 指尖传感垫的实际碰撞面，检查了 1080 个候选，23 个通过静态抓姿筛选。5 条局部进场路径经过每条 481 个姿态的独立复核，接卷手从至少 25 mm 外接近指定位点，检查的非目标刚体穿透为零。持卷腕和卷轴在该项复核中固定。随后撤去卷轴支撑，仅保留接卷手与自由卷轴，在 276 次重力试验中双指或三指满足对向受力且位移小于 5 mm 的最长累计时间为 0.062 秒，没有达到 1 秒。以上均为仿真。[进场复核](media/bandage_v0/receiving_hand_approach_verification.json) · [载荷试验](media/bandage_v0/receiving_hand_load_trials.json)
+**完整包扎未通过。此前绕行回放缺少把敷料送到伤处的动作。** 在原来绕行 0.823 圈的回放起点，A 右手已接触敷料，但敷料表面离假人前臂仍有 577.17 mm。逐步复测要求敷料覆盖伤处、敷料与皮肤受力、A 两手分别托臂和托敷料、B 左手同时持卷移动；最长连续满足时间为 0 秒。[带伤处接触判据的回放](media/bandage_v0/dual_spool_integrated_cloth_replay_refsearch_patch_run_fd1cc2f0a20c.json)
+
+从此前通过 1 秒持物测试的拾取状态另行规划递送。在放置阶段，将 B 和卷轴一起后移 35 mm。7 条抬起、横移、落下的运动学路径通过复核，每条插值检查 1024 个姿态，规划时假设敷料相对手掌固定。解除该假设后，50 Hz 全身逆动力学控制器在 0.099 秒满足了连续 0.1 秒的双指接触门槛并开始递送，到 0.18 秒失去敷料接触。200 Hz 指端反馈试验也未完成递送。两次均未把敷料按到前臂；工位过渡、材料特性及实机表现尚未验证。[递送路径](media/bandage_v0/dressing_wound_placement_screen_0m_pickup_park35_refined.json) · [全身控制记录](media/bandage_v0/dressing_wound_free_delivery_pickup_park35_wbc.json) · [指端反馈记录](media/bandage_v0/dressing_wound_free_delivery_pickup_park35_wbc_tactile.json)
+
+在双端卷轴的交接试验中，改用 Wuji 指尖传感垫的实际碰撞面，检查了 1260 个候选，34 个通过静态抓姿筛选。5 条局部进场路径经过每条 481 个姿态的独立复核，接卷手从至少 25 mm 外接近指定位点，检查的非目标刚体穿透为零。持卷腕和卷轴在该项复核中固定。随后撤去卷轴支撑，仅保留接卷手与自由卷轴，在 408 次重力试验中双指或三指满足对向受力且位移小于 5 mm 的最长累计时间为 0.062 秒，没有达到 1 秒。以上均为仿真。[进场复核](media/bandage_v0/receiving_hand_approach_verification.json) · [载荷试验](media/bandage_v0/receiving_hand_load_trials.json)
+
+另对原单端手柄绕行 0.823 圈的回放逐毫秒复测。要求 A 左手对假人前臂、A 右手对敷料或绷带的法向载荷各超过 0.1 N，同时 B 左手对向持卷并实际移动；三项连续重合最长 0.044 秒。仅记录四只手曾碰到任务物体会遗漏这个问题。[协作载荷复测](media/bandage_v0/dual_spool_integrated_cloth_replay_refsearch_patch_run_fb2a83a8fe18.json)
 
 **预绕一圈后，Wuji 手指扣合、撤手与绷带贴合已通过局部仿真。** 在固定水平圆柱上，使用与双机回放相同的薄型机械按扣和开窗缝合结构。按扣靠弹性卡爪咬住扣头，扣合时没有启用连接两个带端的约束。初始纵向静长比布置长度短 1%。在 −1、0、+1 mm 三种轴向初始偏差下，右食指按扣后撤开，临时夹持全部解除，随后连续 5 秒均保持扣合，无手指接触。全圈中心线相对圆柱表面的最大径向偏差为 3.23 mm 以内，全部低于 5 mm 门槛。不按压及预先撑开卡爪两种对照均未保持扣合。预绕、支架位置和手指基座均由台架指定，材料和卡爪参数尚未实测。[局部复测](media/bandage_v0/prewrapped_snap_profile_0.3_strain0.01_shared.json) · [不按压对照](media/bandage_v0/prewrapped_snap_profile_0.3_strain0.01_nopress_shared.json) · [撑开卡爪对照](media/bandage_v0/prewrapped_snap_profile_0.3_strain0.01_open_shared.json)
 
