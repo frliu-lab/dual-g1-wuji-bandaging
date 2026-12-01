@@ -32,6 +32,7 @@ parser.add_argument('--brake-window-mm',type=float,default=14.,help='Distance to
 parser.add_argument('--orbit-trace',type=Path,help='Transfer measured angle, radial excursion and axial excursion from a dual-G1 swept trajectory')
 parser.add_argument('--two-digit',action='store_true',help='Use the measured Wuji index and middle finger mounting transform to press across the tab')
 parser.add_argument('--align-feed',action='store_true',help='Adjust roll phase and axial position from the two measured tab edges')
+parser.add_argument('--repress',action='store_true',help='Reacquire the seam for a second press after the initial digit withdrawal')
 args = parser.parse_args()
 if args.track_tab and not args.press_after_feed:
     parser.error('Tracking requires feedback insertion')
@@ -41,6 +42,8 @@ if args.two_digit and not args.staged_index:
     parser.error('Two-digit pressing requires the staged mounting jig')
 if args.align_feed and (not args.track_tab or args.orbit_trace):
     parser.error('Feedback roll alignment requires tab tracking on the independent mandrel bench')
+if args.repress and not (args.loaded_index_clasp and args.hold_at_overlap):
+    parser.error('A second press requires a staged digit and load-triggered clasp')
 if args.press_after_feed and not (args.loaded_index_clasp and args.hold_at_overlap):
     parser.error('Feedback insertion requires loaded clasp and feed hold')
 if (args.loaded_index_clasp or args.index_shift_ms) and not args.wuji_index:
@@ -180,6 +183,8 @@ if args.contact_press:
     pad_id=m.geom('press_pad').id
     pad_mocap=m.body_mocapid[m.body('overlap_press').id]
 hold_winding_error = 0.
+release_step=4000 if args.repress else 2500
+second_press=None
 if args.orbit_trace:
     trace=json.loads(args.orbit_trace.read_text())['interpolation_samples']
     angles=np.unwrap([r['spool_angle'] for r in trace])
@@ -187,7 +192,7 @@ if args.orbit_trace:
     radius=.001*np.asarray([r['radial_mm'] for r in trace])
     axial=.001*np.asarray([r['axial_error_mm'] for r in trace])
     trace_progress=np.linspace(0,1,len(trace))
-for step in range(8000 if args.withdraw else 3500 if args.release_tail else 3000):
+for step in range(release_step+5500 if args.withdraw else release_step+1000 if args.release_tail else 3000):
     if args.wuji_index:
         phase=step-args.index_shift_ms
         if args.press_after_feed:
@@ -222,9 +227,31 @@ for step in range(8000 if args.withdraw else 3500 if args.release_tail else 3000
                 jig[0]=max(-.070,jig[0]-.00035)
         ramp=np.clip((phase-1490)/120.,0.,1.)*np.clip((retract-phase)/120.,0.,1.)
         d.ctrl[:]=ramp*np.tile([.19,0.,.15,.09],len(d.ctrl)//4)
+        if args.repress and step>=2180:
+            jig=d.mocap_pos[m.body_mocapid[m.body('finger_mount').id]]
+            rows=d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1]
+            anchor=rows[0].mean(axis=0)
+            tab=rows[clasp_row].mean(axis=0)
+            if second_press is None:
+                if np.linalg.norm(rows[0]-rows[clasp_row],axis=1).max()<.008:
+                    second_press=step
+                    mount_cmd=jig.copy()
+            if second_press is not None:
+                direction=anchor[:2]-center
+                direction/=np.linalg.norm(direction)
+                elapsed=(step-second_press)*.001
+                goal=.5*(anchor+tab)
+                goal[:2]+=direction*(.015 if elapsed<.40 else .002)
+                if engaged is not None or step>=release_step-100:
+                    goal[2]-=.15
+                tip=d.site('g1_b/wuji_right/r_index_finger_tip').xpos
+                error=goal-tip
+                mount_cmd+=error*min(.05,.00035/max(np.linalg.norm(error),1.e-9))
+                jig[:]=np.clip(mount_cmd,[-.055,-.055,-.17],[.055,.055,.035])
+                d.ctrl[:]=np.tile([.12,0.,.10,.06],len(d.ctrl)//4)
     if args.pinch_assist:
         d.xfrc_applied[:] = 0.
-    if args.clasp and engaged is None and 1500 <= step < 2500:
+    if args.clasp and engaged is None and 1500 <= step < release_step:
         rows = d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1]
         delta = rows[:clasp_row+1].mean(axis=1)[:,:2]-center
         arc = np.unwrap(np.arctan2(delta[:,1],delta[:,0]))
@@ -251,7 +278,7 @@ for step in range(8000 if args.withdraw else 3500 if args.release_tail else 3000
             and (not args.loaded_index_clasp or normal>.01)):
             d.eq_active[4:6] = 1
             engaged = float(d.time)
-    if args.release_tail and step == 2500:
+    if args.release_tail and step == release_step:
         d.eq_active[2:4] = 0
         if args.clasp:
             if args.precut:
@@ -280,15 +307,15 @@ for step in range(8000 if args.withdraw else 3500 if args.release_tail else 3000
     if args.orbit_trace:
         d.mocap_pos[0,:2]-=(rot@center)/np.linalg.norm(center)*(np.interp(phase,trace_progress,radius)-radius[0])
         d.mocap_pos[0,2]=np.interp(phase,trace_progress,axial)-axial[0]
-    if args.withdraw and step>=2500:
-        progress=min((step-2500)/500.,1.)
+    if args.withdraw and step>=release_step:
+        progress=min((step-release_step)/500.,1.)
         d.mocap_pos[0,:2] -= .20*(rot@center)/np.linalg.norm(center)*progress**2*(3-2*progress)
     mujoco.mj_step(m,d)
     if args.wuji_index:
         normal=0.
         for ci,c in enumerate(d.contact):
             if flex_id in c.flex and any(g>=0 and m.body(m.geom_bodyid[g]).name.startswith('g1_b/wuji_right/') for g in c.geom):
-                if args.track_tab:
+                if args.track_tab or args.repress:
                     tab=d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1][clasp_row]
                     segment=tab[1]-tab[0]
                     closest=tab[0]+segment*np.clip((c.pos-tab[0])@segment/max(segment@segment,1.e-12),0,1)
@@ -324,7 +351,7 @@ for step in range(8000 if args.withdraw else 3500 if args.release_tail else 3000
                 pad_force+=max(0.,wrench[0])
         peak_press_n=max(peak_press_n,pad_force)
         press_contact_samples+=int(pad_force>.01)
-    if args.withdraw and step>=3000:
+    if args.withdraw and step>=release_step+500:
         loop=d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1][:clasp_row+1].mean(axis=1)
         delta=loop[:,:2]-center
         hold_gap=max(hold_gap,float(np.max(np.abs(np.linalg.norm(delta,axis=1)-.048))))
@@ -354,7 +381,7 @@ for step in range(8000 if args.withdraw else 3500 if args.release_tail else 3000
 report=dict(scope='World-frame cloth, prescribed circular handle motion, mandrel bench',
             loop_rest_length_m=float(loop_rest), nominal_contact_circumference_m=float(2*np.pi*.049),
             ideal_clasp_engaged_s=engaged, final_constraints_active=d.eq_active.tolist(),
-            gravity_m_s2=m.opt.gravity.tolist(), tail_release_s=2.5 if args.release_tail else None,
+            gravity_m_s2=m.opt.gravity.tolist(), tail_release_s=release_step*.001 if args.release_tail else None,
             samples=samples,warnings=d.warning.number.tolist())
 suffix = ('_gravity' if args.gravity else '') + ('_release' if args.release_tail else '') + ('_overlap' if args.overlap else '')
 suffix += '_clasp' if args.clasp else ''
@@ -376,6 +403,9 @@ if args.wuji_index:
             suffix += '_radial'
         if args.align_feed:
             suffix += '_alignfeed'
+        if args.repress:
+            suffix += '_repress'
+            report['second_press_trigger_s']=None if second_press is None else second_press*.001
         report['closest_overlap']=closest_info
     if args.hold_at_overlap:
         suffix += '_hold'
