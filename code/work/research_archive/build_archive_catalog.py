@@ -491,6 +491,8 @@ SELECTED += [
 ]
 SELECTED=list(dict.fromkeys(SELECTED))
 SELECTED.append('bandage_v0/wuji_snap_coupon.json')
+SELECTED.append('bandage_v0/receiving_hand_load_trials.json')
+SELECTED.append('bandage_v0/receiving_hand_approach_verification.json')
 SELECTED.append('bandage_v0/prewrapped_cloth_snap.json')
 SELECTED.extend(p.relative_to(OUT).as_posix() for p in sorted((OUT/'bandage_v0').glob('prewrapped_snap_profile*.json')))
 SELECTED.extend(p.relative_to(OUT).as_posix() for p in sorted((OUT/'bandage_v0').glob('dual_spool_receiving_grasp_screen*.json')))
@@ -632,6 +634,9 @@ SOURCE_CODE = [
     'work/bandage_hierarchy/check_snap_coupon.py',
     'work/bandage_hierarchy/check_prewrapped_snap.py',
     'work/bandage_hierarchy/screen_roll_handoff.py',
+    'work/bandage_hierarchy/probe_receiving_grasp.py',
+    'work/bandage_hierarchy/assist_receiving_hand.py',
+    'work/bandage_hierarchy/summarize_receiving_grasp.py',
     'work/bandage_hierarchy/route_support.py',
     'work/bandage_hierarchy/close_spool_orbit.py',
     'work/bandage_hierarchy/screen_reinforced_hem_grasp.py',

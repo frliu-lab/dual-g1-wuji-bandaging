@@ -6,16 +6,21 @@ from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
 
 
-def screen(model,seed,names,tracks,positions,relative,wrist,opposite=False,bimanual=False,base_yaw=0.,late=False):
+def screen(model,seed,names,tracks,positions,relative,wrist,opposite=False,bimanual=False,base_yaw=0.,late=False,sensor_pads=False,tripod=False,gravity_azimuth=False):
     d=copy.copy(seed)
     joints=[j for j in range(model.njnt) if model.joint(j).name.startswith(("g1_b/right_","g1_b/wuji_right/r_thumb_","g1_b/wuji_right/r_index_finger_"))]
     if bimanual:
         joints.extend(j for j in range(model.njnt) if model.joint(j).name.startswith(("g1_b/waist_","g1_b/left_shoulder","g1_b/left_wrist","g1_b/left_elbow")))
+    if sensor_pads:
+        joints.extend(j for j in range(model.njnt) if model.joint(j).name.startswith(("g1_b/wuji_right/r_middle","g1_b/wuji_right/r_ring","g1_b/wuji_right/r_pinky")))
     q,v=model.jnt_qposadr[joints],model.jnt_dofadr[joints]
     gq=np.array([model.joint(n).qposadr[0] for n in names])
     pads=["g1_b/wuji_right/r_thumb","g1_b/wuji_right/r_index_finger"]
+    if tripod:
+        pads.append("g1_b/wuji_right/r_middle_finger")
     sites=[model.site(p+"_tip").id for p in pads]
-    distal=[[g for g in range(model.ngeom) if model.geom_contype[g] and model.body(model.geom_bodyid[g]).name==p+"_distal"] for p in pads]
+    surface="_tip_sensor_frame" if sensor_pads else "_distal"
+    distal=[[g for g in range(model.ngeom) if model.geom_contype[g] and model.body(model.geom_bodyid[g]).name==p+surface] for p in pads]
     handle=model.geom("receiving_handle_prototype" if opposite else "bandage_handle_prototype").id
     old_margins=model.geom_margin.copy()
     model.geom_margin[:]=np.maximum(old_margins,.003)
@@ -46,12 +51,23 @@ def screen(model,seed,names,tracks,positions,relative,wrist,opposite=False,biman
         d.joint("bandage_spool_free").qpos[:]=np.r_[positions[ix],quat]
         reference=d.qpos[q].copy()
         candidates=[]
-        for z in ((-.032,-.097) if opposite else (.032,.097)):
-            for az in range(0,360,60):
+        axial_points=(.032,.050,.065,.080,.097) if sensor_pads else (.032,.097)
+        for z in [(-p if opposite else p) for p in axial_points]:
+            if gravity_azimuth:
+                gravity=orient.T@model.opt.gravity
+                aligned=np.rad2deg(np.arctan2(gravity[1],gravity[0]))
+                angles=[(aligned+a)%360 for a in (-12,0,12,168,180,192)]
+            else:
+                angles=range(0,360,60)
+            for az in angles:
                 a=np.deg2rad(az)
                 normal=orient@np.array([np.cos(a),np.sin(a),0.])
                 center=positions[ix]+z*orient[:,2]
                 targets=np.array([center+.012*normal,center-.012*normal])
+                if tripod:
+                    third_z=np.clip(z-np.sign(z)*.025,-.099,-.031) if opposite else np.clip(z-.025,.031,.099)
+                    third=positions[ix]+third_z*orient[:,2]-.012*normal
+                    targets=np.vstack((targets,third))
                 def residual(x):
                     d.qpos[q]=x
                     mujoco.mj_kinematics(model,d)
@@ -125,6 +141,26 @@ def screen(model,seed,names,tracks,positions,relative,wrist,opposite=False,biman
                     d.qpos[q]=np.clip(d.qpos[q]+np.clip(.5*dq,-.065,.065),lo,hi)
                 d.qpos[q]=best_pose
                 mujoco.mj_forward(model,d)
+                if tripod or gravity_azimuth:
+                    # Seat each tactile surface by its signed distance while holding both wrists.
+                    columns=[i for i,j in enumerate(joints) if model.joint(j).name.startswith("g1_b/wuji_right/")]
+                    for _ in range(16):
+                        rows=[]
+                        gaps_now=[]
+                        for group in distal:
+                            pts=np.zeros(6)
+                            g=group[0]
+                            gap=mujoco.mj_geomDistance(model,d,handle,g,.1,pts)
+                            if abs(gap)<1.e-10: break
+                            rows.append((pts[3:]-pts[:3])@point_jac(pts[3:],model.geom_bodyid[g])[:,columns]/gap)
+                            gaps_now.append(gap)
+                        if len(rows)!=len(distal) or max(map(abs,gaps_now))>.005: break
+                        if max(map(abs,gaps_now))<.00015: break
+                        A=np.array(rows)
+                        delta=-A.T@np.linalg.solve(A@A.T+1.e-6*np.eye(len(A)),gaps_now)
+                        d.qpos[q[columns]]=np.clip(d.qpos[q[columns]]+np.clip(.65*delta,-.035,.035),lo[columns],hi[columns])
+                        mujoco.mj_forward(model,d)
+                    best_pose=d.qpos[q].copy()
                 gaps=[]
                 normals=[]
                 for group in distal:
@@ -143,7 +179,7 @@ def screen(model,seed,names,tracks,positions,relative,wrist,opposite=False,biman
                     if min(c.geom)<0 or c.dist>=-worst: continue
                     bodies=[model.body(model.geom_bodyid[g]).name for g in c.geom]
                     if not any(n.startswith(("g1_b/right_","g1_b/wuji_right/")) for n in bodies): continue
-                    if handle in c.geom and any(n in (pads[0]+"_distal",pads[1]+"_distal") for n in bodies): continue
+                    if handle in c.geom and any(g in group for g in c.geom for group in distal): continue
                     worst=-c.dist
                     pair=bodies
                 cosine=float(normals[0]@normals[1])
@@ -154,8 +190,31 @@ def screen(model,seed,names,tracks,positions,relative,wrist,opposite=False,biman
                                  unintended_penetration_mm=1000*worst,worst_pair=pair,static_candidate=bool(passed),
                                  tip_target_error_mm=(1000*np.linalg.norm(d.site_xpos[sites]-targets,axis=1)).tolist(),
                                  carrying_wrist_error_mm=pe_mm,carrying_wrist_angle_deg=ae_deg,receiving_q_rad=best_pose.tolist()))
+                if passed and sensor_pads:
+                    from probe_receiving_grasp import approach,probe
+                    model.geom_margin[:]=old_margins
+                    mujoco.mj_forward(model,d)
+                    candidates[-1]["isolated_receiving_hand_gravity_trials"]=probe(model,d,handle,distal)
+                    candidates[-1]["local_finger_approach"]=approach(model,d,handle,distal)
+                    path_peak=0.
+                    carry_drift=0.
+                    path_pair=[]
+                    for fraction in np.linspace(0.,1.,65):
+                        d.qpos[q]=reference+fraction*(best_pose-reference)
+                        mujoco.mj_forward(model,d)
+                        carry_drift=max(carry_drift,np.linalg.norm(d.body(wrist).xpos-carry_position))
+                        for c in d.contact:
+                            if min(c.geom)<0 or -c.dist<=path_peak: continue
+                            bodies=model.geom_bodyid[c.geom]
+                            if not any(b in receiver for b in bodies): continue
+                            if handle in c.geom and any(g in group for g in c.geom for group in distal): continue
+                            path_peak=-c.dist
+                            path_pair=[model.body(b).name for b in bodies]
+                    candidates[-1]["straight_joint_approach"]=dict(samples=65,unintended_penetration_mm=1000*path_peak,
+                        worst_pair=path_pair,carrying_wrist_drift_mm=1000*carry_drift)
+                    model.geom_margin[:]=np.maximum(old_margins,.003)
         reports.append(dict(path_fraction=phase,candidates=candidates))
     model.geom_margin[:]=old_margins
     return dict(scope="Static receiving poses on the replayed occupied handle. Approach motion, load transfer and continued hold are untested.",
-                opposite_handle_prototype=opposite,joint_waist_and_arms=bimanual,base_yaw_deg=base_yaw,
+                opposite_handle_prototype=opposite,joint_waist_and_arms=bimanual,contact_surface=surface,base_yaw_deg=base_yaw,
                 base_forward_offset_mm=80 if base_yaw else 0,joints=[model.joint(j).name for j in joints],samples=reports)

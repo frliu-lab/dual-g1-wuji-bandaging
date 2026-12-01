@@ -127,6 +127,11 @@ parser.add_argument("--opposite-handle",action="store_true",help="Model a second
 parser.add_argument("--handoff-waist",action="store_true",help="Include waist and both arms in the static handoff screen while preserving the carrying wrist")
 parser.add_argument("--handoff-base-yaw",type=float,default=0.,help="Screen a closer receiving stance with the requested yaw offset")
 parser.add_argument("--late-handoff",action="store_true",help="Screen later portions of the orbit reached by the finger-support applicator")
+parser.add_argument("--sensor-handoff",action="store_true",help="Target the actual thumb and index tactile pads and retract the other fingers in the receiving pose screen")
+parser.add_argument("--tripod-handoff",action="store_true",help="Add a staggered middle fingertip contact to resist reel tipping")
+parser.add_argument("--gravity-handoff",action="store_true",help="Align the receiving pinch line with the projected gravity vector")
+parser.add_argument("--verify-handoff-paths",action="store_true",help="Reconstruct and independently replay archived local approaches on the double-ended reel")
+parser.add_argument("--receiving-approach",type=Path,help="Guide the right hand along an archived local approach while the left hand carries the reel")
 parser.add_argument("--finger-stop-mm",type=float,default=0.,help="Prototype with rounded axial finger stops placed outside the registered hand")
 parser.add_argument("--reference-record",type=Path,help="Transfer actuator targets from a previous grasp-search result")
 parser.add_argument("trajectory", type=Path)
@@ -640,6 +645,12 @@ if args.guard_step:
     guide_ids+= [j for j in range(sim.njnt) if sim.joint(j).name.startswith("g1_b/wuji_right/") and j not in guide_ids]
 guide_q,guide_v=sim.jnt_qposadr[guide_ids],sim.jnt_dofadr[guide_ids]
 guide_pose=data.qpos[guide_q].copy()
+receiving=None
+if args.receiving_approach:
+    if not (args.opposite_handle and args.contact_grasp and args.gate_guide and args.guard_step):
+        parser.error("Receiving assistance requires a free double-ended reel and guarded phase-gated guidance")
+    from assist_receiving_hand import ReceivingAssist
+    receiving=ReceivingAssist(args.receiving_approach,sim,data,names,tracks,np.array([f["position_m"] for f in frames]),relative,wrist)
 tip_site=sim.site("g1_b/wuji_right/r_index_finger_tip").id
 if args.contact_finish:
     finish_body=sim.body("g1_b/wuji_right/r_index_finger_distal").id
@@ -651,11 +662,20 @@ real_release_s=None
 mujoco.mj_forward(sim,data)
 static_grasp=initial_grasp_wrench(sim,data) if args.contact_grasp else None
 if args.handoff_screen_only:
+    if args.verify_handoff_paths:
+        if not args.opposite_handle: parser.error("Path verification requires the double-ended reel")
+        from probe_receiving_grasp import verify_saved_paths
+        records=[(p.name,json.loads(p.read_text())) for p in sorted(OUT.glob("dual_spool_receiving_grasp_screen_opposite*late_sensor*.json"))]
+        verified=verify_saved_paths(sim,data,names,tracks,positions,relative,wrist,records)
+        (OUT/"receiving_hand_approach_verification.json").write_text(json.dumps(verified,indent=2)+"\n")
+        raise SystemExit(0)
     from screen_roll_handoff import screen
-    audit=screen(sim,data,names,tracks,positions,relative,wrist,args.opposite_handle,args.handoff_waist,args.handoff_base_yaw,args.late_handoff)
+    if (args.tripod_handoff or args.gravity_handoff) and not args.sensor_handoff:
+        parser.error("Tripod and gravity-aligned screening need tactile pad geometry")
+    audit=screen(sim,data,names,tracks,positions,relative,wrist,args.opposite_handle,args.handoff_waist,args.handoff_base_yaw,args.late_handoff,args.sensor_handoff,args.tripod_handoff,args.gravity_handoff)
     audit["source"]=args.trajectory.name
     output="dual_spool_receiving_grasp_screen"+("_opposite" if args.opposite_handle else "")+("_waist" if args.handoff_waist else "")
-    output+=(f"_base{args.handoff_base_yaw:g}" if args.handoff_base_yaw else "")+("_late" if args.late_handoff else "")+".json"
+    output+=(f"_base{args.handoff_base_yaw:g}" if args.handoff_base_yaw else "")+("_late" if args.late_handoff else "")+("_sensor" if args.sensor_handoff else "")+("_tripod" if args.tripod_handoff else "")+("_gravity" if args.gravity_handoff else "")+".json"
     (OUT/output).write_text(json.dumps(audit,indent=2)+"\n")
     raise SystemExit(0)
 if args.search_reference:
@@ -986,6 +1006,10 @@ for step in range(round((duration+transfer_duration)/dt)):
         data.mocap_pos[handle]=commanded_spool
         data.mocap_quat[handle]=np.roll(Rotation.from_matrix(orient).as_quat(),1)
     run_guide=args.guide_tab and (not args.gate_guide or (first_grasp_loss is None and carried_turns_peak>=.78 and material_turns_before_slip>=.75))
+    if receiving and not run_guide:
+        if guide_active:
+            receiving.previous=data.qpos[receiving.q].copy()
+        receiving.advance(sim,data,progress/(len(frames)-1),dt)
     if run_guide or args.clearance_watch:
         if args.gate_guide and not guide_active and not args.clearance_watch:
             guide_pose=data.qpos[guide_q].copy()
@@ -1303,6 +1327,7 @@ for step in range(round((duration+transfer_duration)/dt)):
             forecast_history.append(dict(t_s=t,choice=choice,costs=costs,bias=forecast_bias.tolist()))
         data.ctrl[forecast_acts]=np.clip(nominal_ctrl+forecast_bias,*sim.actuator_ctrlrange[forecast_acts].T)
     mujoco.mj_step(sim,data)
+    if receiving: receiving.observe(sim,data,dt)
     if any(data.warning[int(w)].number for w in (mujoco.mjtWarning.mjWARN_BADQACC,mujoco.mjtWarning.mjWARN_BADQVEL,mujoco.mjtWarning.mjWARN_BADQPOS)) or data.time<t:
         numerical_failure=t
         break
@@ -1549,6 +1574,10 @@ if args.contact_grasp:
     if args.preload:
         report.update(stand_release_s=.25+transfer_duration,opposed_after_stand_release_s=free_opposed_s)
 suffix="_guide" if args.guide_tab else ""
+if receiving:
+    suffix+="_receive"
+    report.update(receiving_source=args.receiving_approach.name,receiving_pad_contact_s=receiving.pad_seconds,
+                  receiving_opposed_contact_s=receiving.opposed_seconds)
 if args.arm_anchor:
     suffix+="_armhold"
 if args.follow_forearm:
