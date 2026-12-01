@@ -1,5 +1,9 @@
 # 双 G1 × Wuji 协作研究归档
 
+**自由卷轴与搭扣复测仍未通过。** 在原手柄上搜索了 253 组五指关节指令，又在含绷带与活动假人前臂的场景中进行了 60 次短时带载评估。完整回放中，带载优化将撤架后首次偏差超过 20 mm 的时间从 0.131 秒延至 0.326 秒，但这段时间卷轴实际只绕了 0.0044 圈。另一组随前臂运动的控制达到 0.034 圈，未检出卷轴穿入 B 右手中指，但其他刚体最大穿透达 21.35 mm。独立圆柱台架上尝试了九组 Wuji 指面跟踪与拦截参数；最小边缘间隙为 3.57 mm，此时搭扣处测得指压力为零。九组均未同时满足 3 mm 间隙与 0.01 N 指压门槛。搭扣在这里是条件触发的理想化连接，尚缺实际搭扣力学标定。[回放与台架记录](media/bandage_v0/spool_and_clasp_contact_trials.json)
+
+**完整包扎尚未通过仿真验收。** 在一条 1.046 圈的运动学轨迹上，1,161 个采样位姿均未检出被检查的刚体穿透，检查覆盖卷轴与 B 右手中指，也覆盖 B 机自身碰撞。将同一轨迹用于重力下的联合回放，由真实指节模型接触自由卷轴，撤去起始支架 0.131 秒后，卷轴偏离预期握持位置超过 20 mm。绷带最多绕到 0.644 圈，B 左拇指与训练假人前臂最大穿透 7.57 mm。搭扣未闭合，释放后绷带滑落。该回放采用给定的机器人关节轨迹，器械和绷带按动力学演化。[轨迹与试验汇总](media/bandage_v0/spool_and_clasp_contact_trials.json) · [同轨迹联合回放记录](media/bandage_v0/dual_spool_integrated_cloth_replay_armhold_freegrasp_precut_registered_grip3N_preload_elbowfix_3471787c21.json)
+
 **最新可展示的研究子技能（仿真）**：[19.2 秒双机托臂、抓卷轴与敷料拾取总览](media/bandage_v0/joint_dressing_pickup_sustained_one_second_demo.mp4) · [手部近景](media/bandage_v0/joint_dressing_pickup_sustained_one_second_demo_hand_closeup.mp4) · [逐帧验收](media/bandage_v0/joint_dressing_one_second_hold_pass_audit.json)。末段敷料被拇指和食指抬离台面并保持 1 秒，50 个控制帧全部通过托臂、双指接触、离台和碰撞门槛。视频由已验证的 15.7 秒路线与从相同状态重启的 3.5 秒控制续跑组成；卷轴仍在台面上。这是仿真局部子技能，尚未缠绕、固定带尾、实现四手完整协作或进行实机验证。更长的 1.5 秒持物尚未通过。
 
 **复现状态更新：** [独立重跑审计](media/bandage_v0/joint_dressing_reproduction_regression_audit.json)发现上述成功是单次录制结果；当前环境下使用相同参数重跑时在第 83 个控制帧失去敷料接触，去除硬性上提约束虽能跑满 4 秒，但敷料未离台且托臂掌面占比降至 79.7%。因此这段视频可展示曾出现的动作，**尚不能证明可重复的策略或实机动作质量**。失败根因仍待定位。
