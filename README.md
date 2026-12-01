@@ -4,6 +4,8 @@
 
 从此前通过 1 秒持物测试的拾取状态另行规划递送。在放置阶段，将 B 和卷轴一起后移 35 mm。7 条抬起、横移、落下的运动学路径通过复核，每条插值检查 1024 个姿态，规划时假设敷料相对手掌固定。解除该假设后，50 Hz 全身逆动力学控制器在 0.099 秒满足了连续 0.1 秒的双指接触门槛并开始递送，到 0.18 秒失去敷料接触。200 Hz 指端反馈试验也未完成递送。两次均未把敷料按到前臂；工位过渡、材料特性及实机表现尚未验证。[递送路径](media/bandage_v0/dressing_wound_placement_screen_0m_pickup_park35_refined.json) · [全身控制记录](media/bandage_v0/dressing_wound_free_delivery_pickup_park35_wbc.json) · [指端反馈记录](media/bandage_v0/dressing_wound_free_delivery_pickup_park35_wbc_tactile.json)
 
+另将假人肘关节角度和角速度也恢复至拾取检查点，重复 35 mm 待机站位试验。50 Hz 控制在 0.18 秒失去敷料接触；200 Hz 反馈在 0.115 秒仍未满足求解器约束，重试和重新抓握求解均未达标。[肘部状态匹配复测](media/bandage_v0/dressing_wound_free_delivery_pickup_elbow_park35_wbc.json) · [反馈复测](media/bandage_v0/dressing_wound_free_delivery_pickup_elbow_park35_wbc_tactile.json)
+
 在双端卷轴的交接试验中，改用 Wuji 指尖传感垫的实际碰撞面，检查了 1260 个候选，34 个通过静态抓姿筛选。5 条局部进场路径经过每条 481 个姿态的独立复核，接卷手从至少 25 mm 外接近指定位点，检查的非目标刚体穿透为零。持卷腕和卷轴在该项复核中固定。随后撤去卷轴支撑，仅保留接卷手与自由卷轴，在 408 次重力试验中双指或三指满足对向受力且位移小于 5 mm 的最长累计时间为 0.062 秒，没有达到 1 秒。以上均为仿真。[进场复核](media/bandage_v0/receiving_hand_approach_verification.json) · [载荷试验](media/bandage_v0/receiving_hand_load_trials.json)
 
 另对原单端手柄绕行 0.823 圈的回放逐毫秒复测。要求 A 左手对假人前臂、A 右手对敷料或绷带的法向载荷各超过 0.1 N，同时 B 左手对向持卷并实际移动；三项连续重合最长 0.044 秒。仅记录四只手曾碰到任务物体会遗漏这个问题。[协作载荷复测](media/bandage_v0/dual_spool_integrated_cloth_replay_refsearch_patch_run_fb2a83a8fe18.json)

@@ -9,7 +9,7 @@ import mujoco
 import numpy as np
 
 
-def pickup_seed(directory,model,data):
+def pickup_seed(directory,model,data,include_elbow=False):
     manifest=json.loads((directory/"joint_dressing_pickup_sustained_one_second_demo_manifest.json").read_text())
     pilot=Path(manifest["source_pilot"])
     source=mujoco.MjModel.from_xml_path(str(directory/"joint_spool_grasp_static_z0p78_axisx_root0p55_rooty0p1_rootyawm30p0_spoolz0p702_handle_variant.xml"))
@@ -19,7 +19,7 @@ def pickup_seed(directory,model,data):
     prior.qvel[:]=saved["qvel"]
     for j in range(model.njnt):
         name=model.joint(j).name
-        if not (name.startswith("g1_a/") or name=="dressing_pad_free"): continue
+        if not (name.startswith("g1_a/") or name=="dressing_pad_free" or (include_elbow and name=="training_elbow_hinge")): continue
         data.joint(name).qpos[:]=prior.joint(name).qpos
         data.joint(name).qvel[:]=prior.joint(name).qvel
     mujoco.mj_forward(model,data)

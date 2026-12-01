@@ -138,6 +138,7 @@ parser.add_argument("--follow-dressing",action="store_true",help="Track the init
 parser.add_argument("--screen-dressing-placement",action="store_true",help="Audit and solve contact poses for placing the grasped dressing at the wound")
 parser.add_argument("--probe-dressing-delivery",type=Path,help="Drive a screened dressing delivery with the dressing released to gravity")
 parser.add_argument("--pickup-delivery-seed",action="store_true",help="Start the placement subtask from the verified lifted-dressing checkpoint for robot A and the dressing")
+parser.add_argument("--pickup-elbow",action="store_true",help="Also restore the supported forearm angle and velocity from the lifted-dressing checkpoint")
 parser.add_argument("--wbc-delivery",action="store_true",help="Run joint inverse-dynamics WBC for force-gated delivery from the verified pickup")
 parser.add_argument("--dressing-tactile-feedback",action="store_true",help="Track the held dressing with measured finger forces during WBC delivery")
 parser.add_argument("--refine-delivery-path",type=Path,help="Subdivide previously screened placement paths and refine the transfer waypoint")
@@ -582,8 +583,11 @@ pickup_errors=None
 if args.pickup_delivery_seed:
     if not (args.screen_dressing_placement or args.probe_dressing_delivery): parser.error("Pickup checkpoint is for the dressing placement subtask")
     from check_dressing_delivery import pickup_seed
-    pickup_errors=pickup_seed(OUT,sim,data)
+    pickup_errors=pickup_seed(OUT,sim,data,args.pickup_elbow)
 seed_suffix="_pickup" if args.pickup_delivery_seed else ""
+if args.pickup_elbow:
+    if not args.pickup_delivery_seed: parser.error("Elbow restoration requires the lifted-dressing checkpoint")
+    seed_suffix+="_elbow"
 if args.delivery_standoff_m:
     if not (args.screen_dressing_placement or args.probe_dressing_delivery) or not 0.<args.delivery_standoff_m<=.3:
         parser.error("Standoff is a placement-stage layout and must be at most 0.3 m")
@@ -599,6 +603,7 @@ if args.probe_dressing_delivery:
     plan=json.loads(args.probe_dressing_delivery.read_text())
     if not args.support_feedback or plan["base_offset_m"]!=0.: parser.error("Physical delivery requires the registered grasp and original stance")
     if plan.get("pickup_checkpoint",False)!=args.pickup_delivery_seed: parser.error("Mismatched dressing placement seed")
+    if plan.get("checkpoint_elbow",False)!=args.pickup_elbow: parser.error("Mismatched forearm seed")
     if plan.get("b_standoff_m",0.)!=args.delivery_standoff_m: parser.error("Mismatched B placement-stage layout")
     if args.wbc_delivery and not pickup_errors: parser.error("WBC delivery needs the verified pickup checkpoint")
     if args.dressing_tactile_feedback and not args.wbc_delivery: parser.error("Tactile delivery feedback requires WBC")
@@ -615,6 +620,7 @@ if args.screen_dressing_placement:
     placement=screen(sim,data,args.dressing_base_shift,repair_endpoint=args.pickup_delivery_seed,refine_plan=plan)
     if plan: seed_suffix+="_refined"
     placement["pickup_checkpoint"]=args.pickup_delivery_seed
+    placement["checkpoint_elbow"]=args.pickup_elbow
     placement["b_standoff_m"]=args.delivery_standoff_m
     (OUT/f"dressing_wound_placement_screen_{args.dressing_base_shift:g}m{seed_suffix}.json").write_text(json.dumps(placement,indent=2)+"\n")
     raise SystemExit(0)
