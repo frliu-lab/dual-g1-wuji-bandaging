@@ -1,5 +1,6 @@
 """Drive the measured dual-G1 joint trajectory with a free cloth in the same MuJoCo scene."""
 import argparse
+import copy
 import hashlib
 import json
 import re
@@ -100,6 +101,33 @@ def copy_robot_pose(source, destination, pose):
 parser = argparse.ArgumentParser()
 parser.add_argument("--search-reference",action="store_true",help="Fit actuator targets in a reduced free-spool grasp trial, then verify in the complete scene")
 parser.add_argument("--fit-loaded",action="store_true",help="Refine a searched grasp with full-scene loaded rollouts")
+parser.add_argument("--patch-stiffness",type=float,default=0.,help="Tangential pad feedback in N/m about the calibrated five-digit posture")
+parser.add_argument("--patch-damping",type=float,default=0.,help="Tangential relative-velocity damping at each measured grip contact, in N s/m")
+parser.add_argument("--restore-load",type=float,default=0.,help="Restore normal grip on unloaded opposing pads, in newtons")
+parser.add_argument("--palm-follow",type=float,default=0.,help="Blend measured handle pose into a bounded carrying-wrist correction while evaluating the original orbit")
+parser.add_argument("--pad-reach-mm",type=float,default=0.,help="Reacquire unloaded handle patches with bounded finger IK and calibrated actuator references")
+parser.add_argument("--switch-reach",action="store_true",help="Blend pad reacquisition in when opposition is lost, and out after stable recovery")
+parser.add_argument("--snap",action="store_true",help="Mount the contact-only detent prototype to the fabric")
+parser.add_argument("--backing-window",action="store_true",help="Cut away fabric under the mechanical snap and sew split fabric edges to its backing")
+parser.add_argument("--snap-profile",type=float,default=1.,help="Axial thickness multiplier of the contact-only snap prototype")
+parser.add_argument("--band-prestrain",type=float,default=0.,help="Initial longitudinal rest-length shortening used for the complete strip, including the wound portion")
+parser.add_argument("--arm-load-compensation",action="store_true",help="Compensate measured arm reaction and gravity using the bounded G1 motors during prescribed tracking")
+parser.add_argument("--dynamic-arms",action="store_true",help="Integrate the two G1s' arm and waist joints under bounded tracking torques")
+parser.add_argument("--gate-guide",action="store_true",help="Keep the guide on the clearance-checked route until both carried and material winding enter the closing phase")
+parser.add_argument("--reaction-cap",type=float,help="Reserve drive authority by capping contact compensation at a fraction of the motor rating")
+parser.add_argument("--forecast-grip",action="store_true",help="Choose bounded five-finger posture corrections from loaded, moving full-scene forecasts")
+parser.add_argument("--grip-clock",action="store_true",help="Slow orbital feed when measured opposing digit contact is lost")
+parser.add_argument("--orbit-seconds",type=float,default=4.,help="Duration of the same geometric orbit; release and observation keep their physical durations")
+parser.add_argument("--release-proof-seconds",type=float,default=1.75,help="Duration of post-withdrawal observation in a full-sequence replay")
+parser.add_argument("--contact-finish",action="store_true",help="Approach the physical button with the distal pad and release the fixtures only after detected seating")
+parser.add_argument("--roll-trim-deg",type=float,default=0.,help="Redistribute palm roll about the shaft without changing the planned reel center")
+parser.add_argument("--reel-servo",type=float,default=0.,help="Use measured reel-center tracking error to compensate the loaded grasp offset at the carrying wrist")
+parser.add_argument("--handoff-screen-only",action="store_true",help="Screen right-thumb/index receiving poses on the occupied roll without running a dynamic execution")
+parser.add_argument("--opposite-handle",action="store_true",help="Model a second receiving handle on the opposite end of the spindle")
+parser.add_argument("--handoff-waist",action="store_true",help="Include waist and both arms in the static handoff screen while preserving the carrying wrist")
+parser.add_argument("--handoff-base-yaw",type=float,default=0.,help="Screen a closer receiving stance with the requested yaw offset")
+parser.add_argument("--late-handoff",action="store_true",help="Screen later portions of the orbit reached by the finger-support applicator")
+parser.add_argument("--finger-stop-mm",type=float,default=0.,help="Prototype with rounded axial finger stops placed outside the registered hand")
 parser.add_argument("--reference-record",type=Path,help="Transfer actuator targets from a previous grasp-search result")
 parser.add_argument("trajectory", type=Path)
 parser.add_argument("--clasp-row", type=int, default=85)
@@ -130,11 +158,69 @@ parser.add_argument("--soft-contact",action="store_true",help="Test torsional ha
 parser.add_argument("--balance-preload",action="store_true",help="Calibrate digit commands against the measured six-axis pickup support reaction")
 parser.add_argument("--finger-saddle",action="store_true",help="Screen a separate handle prototype with two open finger supports")
 parser.add_argument("--upper-rail",action="store_true",help="Place the load-bearing side of the open supports above the fingers")
+parser.add_argument("--closed-loops",action="store_true",help="Screen a separate two-loop applicator with both fingers initially inserted")
+parser.add_argument("--support-arc",type=float,default=250.,help="Included angle of the two open finger supports")
+parser.add_argument("--support-gap-mm",type=float,default=3.,help="Radial clearance from the measured middle-phalange section")
+parser.add_argument("--route-support",action="store_true",help="Route each open support strut around the registered hand meshes")
 parser.add_argument("--enclose",action="store_true",help="Seat the shaft near the palm and curl the fingers onto distinct sides")
 parser.add_argument("--brace-handle",action="store_true",help="Use the B-right index to support the underside of the shaft during the two-hand load-transfer screen")
+parser.add_argument("--moving-brace",action="store_true",help="Track the handle underside during carry and then transfer the guide hand to the seam")
+parser.add_argument("--guard-step",action="store_true",help="Recruit all guide fingers and check the worst active clearance before accepting a wrist step")
+parser.add_argument("--clearance-watch",action="store_true",help="Maintain guide clearance before approach and after loss of the reel")
+parser.add_argument("--settle-palm",action="store_true",help="Servo the supporting palm against forearm rotation about the elbow")
 parser.add_argument("--centered-yoke",action="store_true",help="Test a separate prototype with the handle spanning both sides above the drum")
 parser.add_argument("--fit-yoke-arm",action="store_true",help="Move the carrying wrist to keep the yoke drum centred on the planned orbit")
 args = parser.parse_args()
+if args.route_support and (not args.finger_saddle or args.closed_loops):
+    parser.error("Support routing is for the open applicator")
+if (args.support_arc!=250. or args.support_gap_mm!=3.) and not (args.finger_saddle and 140.<=args.support_arc<=300. and 1.<=args.support_gap_mm<=7.):
+    parser.error("Open-support geometry requires a 140–300 degree arc and 1–7 mm radial clearance")
+if args.contact_finish and not (args.snap and args.protected_guide and args.contact_grasp):
+    parser.error("Contact-triggered finishing needs the physical snap and protected guide")
+if args.release_proof_seconds<=0: parser.error("Release observation must be positive")
+if args.closed_loops and not args.finger_saddle: parser.error("Closed loops require the finger support prototype")
+if args.handoff_base_yaw and not (args.handoff_screen_only and args.handoff_waist):
+    parser.error("A changed receiving stance requires the static two-arm screen")
+if args.reel_servo and not (0<args.reel_servo<=30 and args.contact_grasp and not any((args.follow_forearm,args.steer_roll,args.palm_follow,args.roll_trim_deg))):
+    parser.error("Reel servo needs independent carrying-wrist control and a positive gain up to 30 per second")
+if args.roll_trim_deg and (abs(args.roll_trim_deg)>90 or args.palm_follow or args.follow_forearm or args.steer_roll):
+    parser.error("Shaft roll trimming needs independent wrist control and at most 90 degrees")
+if args.patch_damping and not (args.patch_stiffness and args.patch_damping>0): parser.error("Patch damping requires positive patch stiffness")
+if args.snap_profile!=1 and not (args.backing_window and .25<=args.snap_profile<=1):
+    parser.error("Thin snaps require cutout backing and a thickness ratio between .25 and 1")
+if not 2.<=args.orbit_seconds<=10.:
+    parser.error("Orbit duration must be 2–10 seconds")
+if args.grip_clock and not (args.preload and args.pad_reach_mm and not args.gradual_transfer and not args.test_hold):
+    parser.error("Contact-paced feed requires preloaded patch reacquisition in a full orbit")
+if args.backing_window and not args.snap: parser.error("Backing windows require the mechanical snap")
+if args.forecast_grip and not (args.patch_stiffness and args.power_grasp and args.arm_load_compensation and not args.dynamic_arms):
+    parser.error("Grip forecasting requires calibrated five-digit patch feedback and prescribed arms with motor compensation")
+if args.reaction_cap is not None and (not args.arm_load_compensation or not 0<=args.reaction_cap<=1):
+    parser.error("Reaction cap requires arm compensation and a rating fraction between 0 and 1")
+if args.gate_guide and (not args.protected_guide or args.moving_brace or not args.contact_grasp):
+    parser.error("Phase gating requires the protected guide and measured spool grip")
+if args.dynamic_arms and not args.arm_load_compensation:
+    parser.error("Dynamic arms require bounded motor compensation")
+if args.snap and not (args.precut and args.arm_anchor and args.contact_grasp):
+    parser.error("Integrated snap trials require cuttable cloth, arm anchor and a free spool")
+if args.switch_reach and not args.pad_reach_mm:
+    parser.error("Contact-triggered switching requires pad reacquisition")
+if args.settle_palm and not args.support_feedback:
+    parser.error("Forearm settling requires support feedback")
+if args.pad_reach_mm and not (0<args.pad_reach_mm<=4 and args.patch_stiffness):
+    parser.error("Patch reacquisition requires patch feedback and 0–4 mm approach")
+if args.palm_follow and not (0<args.palm_follow<=1 and args.contact_grasp and not args.follow_forearm and not args.steer_roll):
+    parser.error("Measured palm correction requires a free spool, a 0–1 blend and its own wrist controller")
+if args.clearance_watch and not (args.guard_step and args.gate_guide):
+    parser.error("Clearance watch requires guarded, phase-gated guidance")
+if args.guard_step and not args.protected_guide:
+    parser.error("Guide step screening requires the protected guide")
+if args.restore_load and not (args.patch_stiffness and 0<args.restore_load<=4):
+    parser.error("Pad load restoration requires patch feedback and a target of at most 4 N")
+if args.finger_stop_mm and not (14<=args.finger_stop_mm<=30 and args.contact_grasp):
+    parser.error("Finger-stop radius must be 14–30 mm in a free-spool run")
+if args.patch_stiffness and not (args.patch_stiffness>0 and args.reference_record and args.preload):
+    parser.error("Pad feedback requires a positive stiffness, preload and saved finger reference")
 if args.reference_record and (args.fit_loaded or not args.search_reference):
     parser.error("Reference transfer requires search-reference without refitting")
 if args.fit_loaded and not args.search_reference:
@@ -175,7 +261,9 @@ if args.upper_rail and not args.finger_saddle:
     parser.error("Upper rails require the finger-support prototype")
 if args.enclose and not args.transverse_grasp:
     parser.error("Finger enclosure requires a transverse grasp")
-if args.brace_handle and not args.test_hold:
+if args.moving_brace and not (args.brace_handle and args.protected_guide and args.contact_grasp):
+    parser.error("Moving support requires the registered index support, free spool and protected guide")
+if args.brace_handle and not (args.test_hold or args.moving_brace):
     parser.error("Bimanual support must pass the stationary transfer first")
 if args.centered_yoke and not args.test_hold:
     parser.error("The yoke prototype requires a stationary grasp test before orbit planning")
@@ -311,8 +399,35 @@ if args.brace_handle:
 root = build(drum_turns=3)
 strip = root.find(".//flexcomp")
 spool = root.find(".//body[@name='bandage_spool']")
+if args.opposite_handle:
+    second=copy.deepcopy(spool.find("geom[@name='bandage_handle_prototype']"))
+    second.set("name","receiving_handle_prototype")
+    second.set("pos","0 0 -.065")
+    spool.append(second)
+if args.finger_stop_mm:
+    radius=.001*args.finger_stop_mm
+    finger_z=[]
+    for g in range(model.ngeom):
+        if not model.geom_contype[g] or not model.body(model.geom_bodyid[g]).name.startswith("g1_b/wuji_left/"):
+            continue
+        mesh=model.geom_dataid[g]
+        if model.geom_type[g]!=mujoco.mjtGeom.mjGEOM_MESH: continue
+        vertices=model.mesh_vert[model.mesh_vertadr[mesh]:model.mesh_vertadr[mesh]+model.mesh_vertnum[mesh]]
+        local=(state.geom_xpos[g]+vertices@state.geom_xmat[g].reshape(3,3).T-spool_pos)@rotation
+        close=local[(np.linalg.norm(local[:,:2],axis=1)<radius+.002)&(local[:,2]>.022)&(local[:,2]<.113)]
+        finger_z.extend(close[:,2])
+    if not finger_z:
+        raise ValueError("No hand surface near proposed finger stops")
+    stop_z=[min(finger_z)-.0035,max(finger_z)+.0035]
+    for i,z in enumerate(stop_z):
+        ET.SubElement(spool,"geom",name=f"handle_stop_{i}",type="ellipsoid",pos=numbers([0,0,z]),
+                      size=numbers([radius,radius,.0025]),mass=".003",friction="1 .005 .0001")
 if args.finger_saddle:
     saddle_sizes={}
+    if args.route_support:
+        from route_support import hand_hulls,route
+        hulls=hand_hulls(model,state,spool_pos,rotation)
+        routing={}
     for digit in ("index_finger","thumb"):
         prefix="g1_b/wuji_left/l_"+digit+"_"
         mid=state.body(prefix+"middle")
@@ -329,7 +444,7 @@ if args.finger_saddle:
         if not len(section): section=points
         radial=section-np.outer(section@direction,direction)
         centerline+=radial.mean(axis=0)
-        radius=float(np.linalg.norm(radial-radial.mean(axis=0),axis=1).max()+.003)
+        radius=float(np.linalg.norm(radial-radial.mean(axis=0),axis=1).max()+.001*args.support_gap_mm)
         saddle_sizes[digit]=radius*1000
         local=rotation.T@(centerline-spool_pos)
         axis_local=rotation.T@direction
@@ -338,13 +453,16 @@ if args.finger_saddle:
         near-=axis_local*(near@axis_local)
         near/=np.linalg.norm(near)
         side=np.cross(axis_local,near)
-        angles=np.deg2rad(np.linspace(-125,125,11))
+        angles=np.deg2rad(np.linspace(-180,180,17) if args.closed_loops else np.linspace(-.5*args.support_arc,.5*args.support_arc,11))
         rail=local+radius*(np.cos(angles)[:,None]*near+np.sin(angles)[:,None]*side)
         mount_point=rail[np.argmin(np.linalg.norm(rail-shaft_point,axis=1))] if args.upper_rail else rail[len(rail)//2]
         segments=[(shaft_point,mount_point),*zip(rail[:-1],rail[1:])]
+        if args.route_support:
+            rail,bridge,routing[digit]=route(hulls,local,near,side,radius,args.support_arc)
+            segments=[*bridge,*zip(rail[:-1],rail[1:])]
         for j,(a,b) in enumerate(segments):
             ET.SubElement(spool,"geom",name=f"saddle_{digit}_{j}",type="capsule",size=".0015",
-                          fromto=numbers(np.r_[a,b]),mass=".00025",friction="1 .005 .0001")
+                          fromto=numbers(np.r_[a,b]),mass=str(.00025/len(bridge) if args.route_support and j<len(bridge) else .00025),friction="1 .005 .0001")
 if args.soft_contact:
     spool.find("geom[@name='bandage_handle_prototype']").set("condim","4")
 if args.centered_yoke:
@@ -414,13 +532,32 @@ for side in (0,1):
                   body2=f"joint_bandage_strip_{end-2*args.clasp_row}",anchor="0 0 0",active="false",solref=".003 1")
 if args.precut:
     split_strip(root,strip,vertices,args.clasp_row+4)
+if args.snap:
+    from check_snap_coupon import attach_snap_to_strip
+    attach_snap_to_strip(root,np.fromstring(strip.get('point'),sep=' ').reshape(-1,3),
+                         args.clasp_row,vertices[-2:].mean(axis=0)-center,profile=args.snap_profile)
+    if args.backing_window:
+        from check_snap_coupon import cut_backing_windows
+        vertex_names=cut_backing_windows(root,strip,args.clasp_row)
 if args.preload:
     ET.SubElement(root.find("worldbody"),"body",name="pickup_stand_frame",mocap="true",
                   pos=numbers(spool_pos),quat=numbers(np.roll(Rotation.from_matrix(rotation).as_quat(),1)))
     ET.SubElement(eq,"weld",name="pickup_stand",body1="bandage_spool",body2="pickup_stand_frame",solref=".002 1")
 sim = mujoco.MjModel.from_xml_string(ET.tostring(root,encoding="unicode"))
-cloth_id=mujoco.mj_name2id(sim,mujoco.mjtObj.mjOBJ_FLEX,"joint_bandage_strip")
-cloth=slice(sim.flex_vertadr[cloth_id],sim.flex_vertadr[cloth_id]+sim.flex_vertnum[cloth_id])
+if args.band_prestrain:
+    from check_snap_coupon import set_band_rest_strain
+    set_band_rest_strain(sim,args.band_prestrain)
+if args.backing_window:
+    cloth_ids={mujoco.mj_name2id(sim,mujoco.mjtObj.mjOBJ_FLEX,f"snap_span_{k}") for k in range(2)}
+    vertex_bodies=np.array([[sim.body(n).id for n in names] for names in vertex_names])
+    def fabric_rows(d):
+        return d.xpos[vertex_bodies]
+else:
+    cloth_id=mujoco.mj_name2id(sim,mujoco.mjtObj.mjOBJ_FLEX,"joint_bandage_strip")
+    cloth_ids={cloth_id}
+    cloth=slice(sim.flex_vertadr[cloth_id],sim.flex_vertadr[cloth_id]+sim.flex_vertnum[cloth_id])
+    def fabric_rows(d):
+        return d.flexvert_xpos[cloth].reshape(-1,2,3)[::-1]
 data = copy_robot_pose(model,sim,state.qpos)
 if args.isolate_handle:
     data.eq_active[:]=0
@@ -457,12 +594,19 @@ if args.loaded_grip_n:
             original=data.qpos[q].copy()
             distal=[g for g in geoms if "distal" in sim.body(sim.geom_bodyid[g]).name]
             handle_geom=sim.geom("bandage_handle_prototype").id
+            support_obstacles=[g for g in range(sim.ngeom) if args.route_support and
+                               sim.geom(g).name.startswith("saddle_") and
+                               not sim.geom(g).name.startswith(f"saddle_{digit}_")]
             def fit(values):
                 data.qpos[q]=values
                 mujoco.mj_kinematics(sim,data)
                 distances=np.array([mujoco.mj_geomDistance(sim,data,handle_geom,g,.2,None) for g in geoms])
                 tip_gap=min(distances[geoms.index(g)] for g in distal)
                 residual=np.r_[tip_gap+.0004,3*np.minimum(distances+.001,0),.001*(values-original)]
+                if support_obstacles:
+                    clearances=[min(mujoco.mj_geomDistance(sim,data,rail,g,.015,None)
+                                    for rail in support_obstacles) for g in geoms]
+                    residual=np.r_[residual,8*np.minimum(np.asarray(clearances)-.001,0)]
                 if args.enclose:
                     azimuth={"thumb":30,"index_finger":190,"middle_finger":225,"ring_finger":245,"pinky":225}[digit]
                     normal=wrist_rot@np.array([0.,np.cos(np.deg2rad(azimuth)),np.sin(np.deg2rad(azimuth))])
@@ -492,11 +636,28 @@ last=tracks[0]
 guide_names=[n for n in names if n.startswith("g1_b/right_")]+[
     sim.joint(j).name for j in range(sim.njnt) if sim.joint(j).name.startswith("g1_b/wuji_right/r_index_finger_")]
 guide_ids=[sim.joint(n).id for n in guide_names]
+if args.guard_step:
+    guide_ids+= [j for j in range(sim.njnt) if sim.joint(j).name.startswith("g1_b/wuji_right/") and j not in guide_ids]
 guide_q,guide_v=sim.jnt_qposadr[guide_ids],sim.jnt_dofadr[guide_ids]
 guide_pose=data.qpos[guide_q].copy()
 tip_site=sim.site("g1_b/wuji_right/r_index_finger_tip").id
+if args.contact_finish:
+    finish_body=sim.body("g1_b/wuji_right/r_index_finger_distal").id
+    finish_geom=next(g for g in range(sim.ngeom) if sim.geom_bodyid[g]==finish_body and sim.geom_contype[g])
+    mesh=sim.geom_dataid[finish_geom]
+    finish_verts=sim.mesh_vert[sim.mesh_vertadr[mesh]:sim.mesh_vertadr[mesh]+sim.mesh_vertnum[mesh]]
+    finish_pad_time=0.
+real_release_s=None
 mujoco.mj_forward(sim,data)
 static_grasp=initial_grasp_wrench(sim,data) if args.contact_grasp else None
+if args.handoff_screen_only:
+    from screen_roll_handoff import screen
+    audit=screen(sim,data,names,tracks,positions,relative,wrist,args.opposite_handle,args.handoff_waist,args.handoff_base_yaw,args.late_handoff)
+    audit["source"]=args.trajectory.name
+    output="dual_spool_receiving_grasp_screen"+("_opposite" if args.opposite_handle else "")+("_waist" if args.handoff_waist else "")
+    output+=(f"_base{args.handoff_base_yaw:g}" if args.handoff_base_yaw else "")+("_late" if args.late_handoff else "")+".json"
+    (OUT/output).write_text(json.dumps(audit,indent=2)+"\n")
+    raise SystemExit(0)
 if args.search_reference:
     from search_spool_grip import search
     if not (args.power_grasp and args.loaded_grip_n and args.preload and args.contact_grasp):
@@ -527,6 +688,7 @@ hand_prefixes=("g1_a/wuji_left/","g1_a/wuji_right/","g1_b/wuji_left/","g1_b/wuji
 hand_frames=np.zeros(4,dtype=int)
 free_hold_gap=0.
 free_hold_error=0.
+release_observation_s=0.
 position_actuators=np.array([sim.actuator(a.get("name")).id for a in root.find("actuator") if a.tag=="position"])
 finger_commands=sim.jnt_qposadr[sim.actuator_trnid[position_actuators,0]]
 left_ids=[sim.joint(n).id for n in names if n.startswith("g1_b/left_")]
@@ -538,6 +700,10 @@ guide_geoms=[g for g in range(sim.ngeom) if sim.geom_contype[g] and
 obstacles=[sim.geom("manikin_forearm").id]+[g for g in range(sim.ngeom)
           if sim.geom_contype[g] and sim.body(sim.geom_bodyid[g]).name in ("bandage_spool","payout_drum")]
 guide_wrist=sim.body("g1_b/wuji_right/r_wrist").id
+brace_time=0.
+guard_reduced_steps=0
+guide_active=False
+guide_active_time=0.
 max_grasp_slip=0.
 first_grasp_loss=None
 a_left=[sim.joint(j).id for j in range(sim.njnt) if sim.joint(j).name.startswith("g1_a/left_")
@@ -547,6 +713,10 @@ a_pose=data.qpos[a_q].copy()
 a_wrist=sim.body("g1_a/wuji_left/l_wrist").id
 initial_palm=state.body("g1_a/wuji_left/l_wrist").xpos.copy()
 initial_palm_rotation=state.body("g1_a/wuji_left/l_wrist").xmat.reshape(3,3).copy()
+if args.settle_palm:
+    rest_arm=state.body("training_forearm_dynamic")
+    palm_local=rest_arm.xmat.reshape(3,3).T@(initial_palm-rest_arm.xpos)
+    support_integral=np.zeros(3)
 carry_geoms=[g for g in range(sim.ngeom) if sim.geom_contype[g] and
              sim.body(sim.geom_bodyid[g]).name.startswith(("g1_b/wuji_left/","g1_b/left_elbow","g1_b/left_wrist"))]
 carry_jac=np.zeros((3,sim.nv))
@@ -560,11 +730,58 @@ filtered_load=np.zeros(len(grip_digits))
 force_trim=np.zeros(len(grip_digits))
 peak_load=np.zeros(len(grip_digits))
 peak_digit_load=np.zeros(2)
+stop_initial_pen=0.
+stop_hand_pen=0.
+stop_force=0.
+last_clean_hold=0.
+longest_clean_hold=0.
+snap_best=None
+snap_seated=False
+snap_ever_outside=False
+snap_peak_press=0.
+patch_log=[]
+patch_wrenches=np.zeros((len(grip_digits),3))
+pad_load=np.zeros(len(grip_digits))
+recovering=False
+switch_dwell=0.
+reach_blend=0.
+switch_events=[]
+patch_torque=np.zeros(sim.nv)
+if args.pad_reach_mm:
+    registered_pads=[]
+    spool_state=data.body("bandage_spool")
+    for acts,dofs,_,geoms in grip_digits:
+        choices=[]
+        for g in geoms:
+            pair=np.zeros(6)
+            dist=mujoco.mj_geomDistance(sim,data,handle_id,g,.08,pair)
+            if abs(dist)<1.e-8 or dist>=.08: continue
+            body=sim.geom_bodyid[g]
+            choices.append((dist,body,data.xmat[body].reshape(3,3).T@(pair[3:]-data.xpos[body]),
+                            spool_state.xmat.reshape(3,3).T@(pair[:3]-spool_state.xpos)))
+        if not choices: raise ValueError("No finger patch within the reacquisition range")
+        _,body,local,pad=min(choices,key=lambda item:item[0])
+        registered_pads.append((body,local,pad,np.zeros(len(acts))))
 saddle_penetration=np.zeros(2)
 saddle_peak_force=0.
+saddle_initial_pen=np.zeros(2)
+saddle_preloss_pen=np.zeros(2)
+saddle_worst=[None,None]
 if args.finger_saddle:
     saddle_geoms={g:sim.geom(g).name for g in range(sim.ngeom) if sim.geom(g).name.startswith("saddle_")}
 previous_spool_angle=None
+opposition=False
+arc_in_opposition=0.
+held_arc=0.
+longest_held_arc=0.
+sum_loaded_arc=0.
+last_observed_angle=None
+preloss_peak_pen=0.
+preloss_middle_pen=0.
+phase_time=0.
+reel_trim=np.zeros(3)
+feed_rate=1.
+tail_released=False
 carried_arc=0.
 carried_turns_peak=0.
 material_turns_before_slip=0.
@@ -576,13 +793,42 @@ local_y=np.cross(local_axis,local_x)
 transfer_duration=.4 if args.gradual_transfer else 0.
 support_wrench=np.zeros(6)
 spool_body=sim.body("bandage_spool").id
+numerical_failure=None
+if args.forecast_grip:
+    forecast_bias=np.zeros(sum(len(digit[0]) for digit in grip_digits))
+    forecast_acts=np.concatenate([digit[0] for digit in grip_digits])
+    forecast_history=[]
+    rng=np.random.default_rng(5207)
+if args.arm_load_compensation:
+    arm_motors=np.array([sim.actuator(a.get("name")).id for a in root.findall("./actuator/motor")
+                        if any(k in a.get("joint","") for k in ("shoulder","elbow","wrist","waist"))])
+    motor_dofs=sim.jnt_dofadr[sim.actuator_trnid[arm_motors,0]]
+    motor_reactions=np.zeros(len(arm_motors))
+    saturated_steps=0
+    saturation_counts=np.zeros(len(arm_motors),dtype=int)
+    motor_q=sim.jnt_qposadr[sim.actuator_trnid[arm_motors,0]]
+    actual_q=data.qpos[motor_q].copy()
+    actual_v=data.qvel[motor_dofs].copy()
+    last_target=actual_q.copy()
+    max_tracking=0.
+    motor_names=[sim.joint(sim.actuator_trnid[a,0]).name for a in arm_motors]
+    kp=np.array([110 if "waist" in n else (24 if "wrist" in n else 65) for n in motor_names])
+    kd=np.array([5. if "waist" in n else (1. if "wrist" in n else 2.8) for n in motor_names])
 if args.balance_preload:
     balanced_acts=np.concatenate([digit[0] for digit in grip_digits])
     preload_bias=np.zeros(len(balanced_acts))
     balance_trace=[]
-for step in range(round((((1.05 if args.preload else .8) if args.test_hold else 7)+transfer_duration)/dt)):
+duration=(1.05 if args.preload else .8) if args.test_hold else args.orbit_seconds+1.25+args.release_proof_seconds+(2 if args.grip_clock else 0)
+for step in range(round((duration+transfer_duration)/dt)):
     t=step*dt
     motion_t=t-transfer_duration
+    if args.grip_clock and t>.25:
+        feed_rate+=np.clip(float(opposition)-feed_rate,-dt/.045,dt/.06)
+        phase_time+=dt*feed_rate
+        motion_t=.25+phase_time
+    if motion_t>.25:
+        elapsed=motion_t-.25
+        motion_t=.25+min(elapsed,args.orbit_seconds)*4./args.orbit_seconds+max(0.,elapsed-args.orbit_seconds)
     if args.preload and step==round(.25/dt):
         if args.gradual_transfer or args.balance_preload:
             # Reproduce the measured stand reaction at release, then remove it continuously.
@@ -607,6 +853,11 @@ for step in range(round((((1.05 if args.preload else .8) if args.test_hold else 
         mujoco.mj_comPos(sim,data)
         target=initial_palm+.04*axis*min(t/.8,1.)
         target[2]+=np.clip(1.1*(initial_center[2]-data.geom("manikin_forearm").xpos[2]),-.006,.020)
+        if args.settle_palm:
+            arm=data.body("training_forearm_dynamic")
+            error=initial_palm-(arm.xpos+arm.xmat.reshape(3,3)@palm_local)
+            support_integral=np.clip(support_integral+4*dt*error,-.018,.018)
+            target=initial_palm+np.clip(1.2*error+support_integral,-.022,.022)
         jp,jr=np.zeros((3,sim.nv)),np.zeros((3,sim.nv))
         mujoco.mj_jacBody(sim,data,jp,jr,a_wrist)
         A=np.vstack((jp[:,a_v],.07*jr[:,a_v]))
@@ -626,7 +877,7 @@ for step in range(round((((1.05 if args.preload else .8) if args.test_hold else 
         wrist_target=arm.xpos+transform@(data.body(wrist).xpos-ref_forearm.xpos)
         rot_target=transform@data.body(wrist).xmat.reshape(3,3)
         if args.steer_roll:
-            sheet=data.flexvert_xpos[cloth].reshape(-1,2,3)[::-1]
+            sheet=fabric_rows(data)
             current_axis=transform@axis
             measured=(sheet[args.clasp_row].mean(axis=0)-sheet[0].mean(axis=0))@current_axis
             if 1.5<motion_t<4.5:
@@ -663,15 +914,87 @@ for step in range(round((((1.05 if args.preload else .8) if args.test_hold else 
         mujoco.mj_kinematics(sim,data)
         orient=data.body(wrist).xmat.reshape(3,3)@relative.T
         commanded_spool=data.body(wrist).xpos-orient@grasp_offset
+    if args.reel_servo:
+        nominal=data.qpos[left_q].copy()
+        nominal_pos=data.body(wrist).xpos.copy()
+        nominal_rot=data.body(wrist).xmat.reshape(3,3).copy()
+        if opposition and t>=.25:
+            velocity=args.reel_servo*(commanded_spool-data.body("bandage_spool").xpos)
+            velocity*=min(1.,.10/max(1.e-9,np.linalg.norm(velocity)))
+            reel_trim+=dt*velocity
+            reel_trim*=min(1.,.045/max(1.e-9,np.linalg.norm(reel_trim)))
+        data.qpos[left_q]=nominal+left_offset
+        mujoco.mj_kinematics(sim,data)
+        mujoco.mj_comPos(sim,data)
+        jp,jr=np.zeros((3,sim.nv)),np.zeros((3,sim.nv))
+        mujoco.mj_jacBody(sim,data,jp,jr,sim.body(wrist).id)
+        J=np.vstack((jp[:,left_v],.08*jr[:,left_v]))
+        error=np.r_[nominal_pos+reel_trim-data.body(wrist).xpos,
+                    .08*Rotation.from_matrix(nominal_rot@data.body(wrist).xmat.reshape(3,3).T).as_rotvec()]
+        update=J.T@np.linalg.solve(J@J.T+.0001*np.eye(6),error)
+        offset=np.clip(nominal+left_offset+np.clip(.12*update,-1.8*dt,1.8*dt),*sim.jnt_range[left_ids].T)-nominal
+        data.qvel[left_v]+=(offset-left_offset)/dt
+        left_offset=offset
+        data.qpos[left_q]=nominal+offset
+        mujoco.mj_kinematics(sim,data)
+        orient=data.body(wrist).xmat.reshape(3,3)@relative.T
+    if args.roll_trim_deg:
+        nominal=data.qpos[left_q].copy()
+        roll_angle=np.deg2rad(args.roll_trim_deg)*np.sin(np.pi*min(1.,phase*2.))**2
+        desired=Rotation.from_rotvec(orient[:,2]*roll_angle).as_matrix()@orient
+        wrist_goal=commanded_spool+desired@grasp_offset
+        data.qpos[left_q]=nominal+left_offset
+        mujoco.mj_kinematics(sim,data)
+        mujoco.mj_comPos(sim,data)
+        jp,jr=np.zeros((3,sim.nv)),np.zeros((3,sim.nv))
+        mujoco.mj_jacBody(sim,data,jp,jr,sim.body(wrist).id)
+        J=np.vstack((jp[:,left_v],.08*jr[:,left_v]))
+        error=np.r_[wrist_goal-data.body(wrist).xpos,
+                    .08*Rotation.from_matrix(desired@relative@data.body(wrist).xmat.reshape(3,3).T).as_rotvec()]
+        update=J.T@np.linalg.solve(J@J.T+.0001*np.eye(6),error)
+        offset=np.clip(nominal+left_offset+np.clip(.15*update,-1.6*dt,1.6*dt),*sim.jnt_range[left_ids].T)-nominal
+        data.qvel[left_v]+=(offset-left_offset)/dt
+        left_offset=offset
+        data.qpos[left_q]=nominal+offset
+        mujoco.mj_kinematics(sim,data)
+        orient=data.body(wrist).xmat.reshape(3,3)@relative.T
+    if args.palm_follow:
+        nominal=data.qpos[left_q].copy()
+        nominal_pos=data.body(wrist).xpos.copy()
+        nominal_rot=data.body(wrist).xmat.reshape(3,3).copy()
+        measured=data.body("bandage_spool")
+        tool_rot=measured.xmat.reshape(3,3)
+        delta=measured.xpos+tool_rot@grasp_offset-nominal_pos
+        correction=args.palm_follow*delta*min(1.,.014/max(np.linalg.norm(delta),1.e-9))
+        angle=Rotation.from_matrix(tool_rot@relative@nominal_rot.T).as_rotvec()
+        rot_target=Rotation.from_rotvec(args.palm_follow*angle*min(1.,.22/max(np.linalg.norm(angle),1.e-9))).as_matrix()@nominal_rot
+        data.qpos[left_q]=nominal+left_offset
+        mujoco.mj_kinematics(sim,data)
+        mujoco.mj_comPos(sim,data)
+        jp,jr=np.zeros((3,sim.nv)),np.zeros((3,sim.nv))
+        mujoco.mj_jacBody(sim,data,jp,jr,sim.body(wrist).id)
+        J=np.vstack((jp[:,left_v],.08*jr[:,left_v]))
+        error=np.r_[nominal_pos+correction-data.body(wrist).xpos,
+                    .08*Rotation.from_matrix(rot_target@data.body(wrist).xmat.reshape(3,3).T).as_rotvec()]
+        update=J.T@np.linalg.solve(J@J.T+.0001*np.eye(6),error)
+        offset=np.clip(nominal+left_offset+np.clip(.06*update,-dt,dt),*sim.jnt_range[left_ids].T)-nominal
+        data.qvel[left_v]+=(offset-left_offset)/dt
+        left_offset=offset
+        data.qpos[left_q]=nominal+offset
+        mujoco.mj_kinematics(sim,data)
     if not args.contact_grasp:
         data.mocap_pos[handle]=commanded_spool
         data.mocap_quat[handle]=np.roll(Rotation.from_matrix(orient).as_quat(),1)
-    if args.guide_tab:
+    run_guide=args.guide_tab and (not args.gate_guide or (first_grasp_loss is None and carried_turns_peak>=.78 and material_turns_before_slip>=.75))
+    if run_guide or args.clearance_watch:
+        if args.gate_guide and not guide_active and not args.clearance_watch:
+            guide_pose=data.qpos[guide_q].copy()
+        guide_active_time+=dt*run_guide
         nominal_rotation=data.xmat[guide_wrist].reshape(3,3).copy()
         data.qpos[guide_q]=guide_pose
         mujoco.mj_kinematics(sim,data)
         mujoco.mj_comPos(sim,data)
-        rows=data.flexvert_xpos[cloth].reshape(-1,2,3)[::-1]
+        rows=fabric_rows(data)
         anchor=rows[0].mean(axis=0)
         tab=rows[args.clasp_row].mean(axis=0)
         outward=anchor-data.geom("manikin_forearm").xpos
@@ -683,12 +1006,37 @@ for step in range(round((((1.05 if args.preload else .8) if args.test_hold else 
             target=anchor+.055*outward-.035*axis
         elif np.linalg.norm(tab-anchor)<.035 and motion_t>2.0:
             target=(tab+anchor)/2+.002*outward
+        bracing=args.moving_brace and phase<.75 and first_grasp_loss is None
+        if bracing:
+            shaft_now=orient[:,2]
+            down=np.array([0.,0.,-1.])
+            down-=shaft_now*(shaft_now@down)
+            down/=max(np.linalg.norm(down),1.e-9)
+            target=commanded_spool+.035*shaft_now+.013*down
         if motion_t>=5.:
             target=vertices[-2:].mean(axis=0)+.085*outward
         jac=np.zeros((3,sim.nv))
         mujoco.mj_jacSite(sim,data,jac,None,tip_site)
-        error=target-data.site_xpos[tip_site]
+        guide_point=data.site_xpos[tip_site]
+        if args.contact_finish:
+            socket=data.body("snap_socket")
+            head=data.geom("snap_head").xpos
+            button_pos=data.geom("snap_button").xpos
+            normal_axis=socket.xmat.reshape(3,3)[:,2]
+            to_socket=socket.xpos-head
+            tangential=to_socket-normal_axis*(to_socket@normal_axis)
+            if first_grasp_loss is None and carried_turns_peak>=.75 and material_turns_before_slip>=.75 and np.linalg.norm(to_socket)<.035:
+                finish_pad_time+=dt
+                surface=data.geom_xpos[finish_geom]+finish_verts@data.geom_xmat[finish_geom].reshape(3,3).T
+                guide_point=surface[np.argmin(np.linalg.norm(surface-button_pos,axis=1))]
+                height=.006 if np.linalg.norm(tangential)>.003 else -.0018
+                if engaged is not None: height=.055
+                target=button_pos+height*normal_axis+tangential*min(.4,.003/max(np.linalg.norm(tangential),1.e-9))
+                mujoco.mj_jac(sim,data,jac,None,guide_point,finish_body)
+        error=target-guide_point
         velocity=error*min(9.,.16/max(np.linalg.norm(error),1.e-9))
+        if args.clearance_watch and not run_guide:
+            velocity=np.zeros(3)
         J=jac[:,guide_v]
         if args.protected_guide:
             angular=np.zeros_like(jac)
@@ -696,8 +1044,11 @@ for step in range(round((((1.05 if args.preload else .8) if args.test_hold else 
             rotation_error=Rotation.from_matrix(nominal_rotation@data.xmat[guide_wrist].reshape(3,3).T).as_rotvec()
             matrices=[J,.035*angular[:,guide_v],.015*np.eye(len(guide_q))]
             rhs=[velocity,.14*rotation_error,np.zeros(len(guide_q))]
+            near_pairs=[]
             for g in guide_geoms:
                 for obstacle in obstacles:
+                    if bracing and obstacle==handle_id and sim.body(sim.geom_bodyid[g]).name.endswith("r_index_finger_distal"):
+                        continue
                     segment_out=np.zeros(6)
                     dist=mujoco.mj_geomDistance(sim,data,obstacle,g,.012,segment_out)
                     if dist>=.006 or abs(dist)<1.e-8:
@@ -705,6 +1056,8 @@ for step in range(round((((1.05 if args.preload else .8) if args.test_hold else 
                     outward_normal=(segment_out[3:]-segment_out[:3])/dist
                     if np.linalg.norm(outward_normal)<.5:
                         continue
+                    if args.guard_step:
+                        near_pairs.append((obstacle,g,dist))
                     mujoco.mj_jac(sim,data,jac,None,segment_out[3:],sim.geom_bodyid[g])
                     matrices.append(3*(outward_normal@jac[:,guide_v])[None,:])
                     rhs.append([3*min(.3,30*(.006-dist))])
@@ -712,9 +1065,24 @@ for step in range(round((((1.05 if args.preload else .8) if args.test_hold else 
         else:
             dq=J.T@np.linalg.solve(J@J.T+.0004*np.eye(3),velocity)
         next_pose=np.clip(guide_pose+dt*np.clip(dq,-1.5,1.5),*sim.jnt_range[guide_ids].T)
+        if args.guard_step and near_pairs:
+            delta_pose=next_pose-guide_pose
+            before=min(pair[2] for pair in near_pairs)
+            for scale in (1.,.5,.25,0.):
+                next_pose=guide_pose+scale*delta_pose
+                data.qpos[guide_q]=next_pose
+                mujoco.mj_kinematics(sim,data)
+                clearance=min(mujoco.mj_geomDistance(sim,data,a,b,.012,None) for a,b,_ in near_pairs)
+                if clearance>=min(.003,before)-1.e-7 or scale==0.:
+                    guard_reduced_steps+=int(scale<1.)
+                    break
         data.qvel[guide_v]=(next_pose-guide_pose)/dt
         data.qpos[guide_q]=guide_pose=next_pose
-    if step==round((5+transfer_duration)/dt):
+    guide_active=run_guide
+    release_now=(engaged is not None and snap_seated and t-engaged>=.10) if args.contact_finish else motion_t>=5.
+    if not tail_released and release_now:
+        tail_released=True
+        real_release_s=t
         if args.precut:
             data.eq_active[[sim.equality(f"{label}_{side}").id for label in ("initial_tail","perforation") for side in (0,1)]]=0
         else:
@@ -732,6 +1100,50 @@ for step in range(round((((1.05 if args.preload else .8) if args.test_hold else 
                              np.clip(.12*angle-.004*(body.xmat.reshape(3,3)@speed[3:]),-.15,.15)]
             grip_torques=initial_grasp_wrench(sim,data,correction)
         handle_geom=sim.geom("bandage_handle_prototype").id
+        if args.patch_stiffness:
+            # Use the measured pad loads from the last step; apply only finger torques.
+            patch_torque[:]=0.
+            patch_wrenches[:]=0.
+            pad_load[:]=0.
+            spool_state=data.body("bandage_spool")
+            rot=spool_state.xmat.reshape(3,3)
+            if args.patch_damping:
+                tool_vel=np.zeros(6)
+                wrist_vel=np.zeros(6)
+                mujoco.mj_objectVelocity(sim,data,mujoco.mjtObj.mjOBJ_BODY,spool_body,tool_vel,0)
+                mujoco.mj_objectVelocity(sim,data,mujoco.mjtObj.mjOBJ_BODY,sim.body(wrist).id,wrist_vel,0)
+            for ci,c in enumerate(data.contact):
+                if handle_geom not in c.geom or min(c.geom)<0: continue
+                other=c.geom[1] if c.geom[0]==handle_geom else c.geom[0]
+                digit=digit_for_geom.get(other)
+                if digit is None: continue
+                wrench=np.zeros(6)
+                mujoco.mj_contactForce(sim,data,ci,wrench)
+                pad_load[digit]+=max(0.,wrench[0])
+                local=rot.T@(c.pos-spool_state.xpos)
+                error=commanded_spool+orient@local-c.pos
+                normal=c.frame[:3]
+                force=args.patch_stiffness*(error-normal*(normal@error))
+                if args.patch_damping:
+                    actual_speed=tool_vel[3:]+np.cross(tool_vel[:3],c.pos-spool_state.xipos)
+                    desired_speed=wrist_vel[3:]+np.cross(wrist_vel[:3],c.pos-data.body(wrist).xipos)
+                    delta_speed=desired_speed-actual_speed
+                    force+=args.patch_damping*(delta_speed-normal*(normal@delta_speed))
+                force*=min(1.,.7*max(0.,wrench[0])/max(np.linalg.norm(force),1.e-9))
+                jac=np.zeros((3,sim.nv))
+                mujoco.mj_jac(sim,data,jac,None,c.pos,sim.geom_bodyid[other])
+                patch_torque+=jac.T@force
+                patch_wrenches[digit]+=force
+        if args.switch_reach:
+            thumb=pad_load[0]>.1
+            opposing=np.count_nonzero(pad_load[1:]>.1)
+            condition=(thumb and opposing>=2) if recovering else (not thumb or opposing==0)
+            switch_dwell=switch_dwell+dt if condition and t>=.25 else 0.
+            if switch_dwell>=(.035 if recovering else .012):
+                recovering=not recovering
+                switch_dwell=0.
+                if t<=1.5: switch_events.append(dict(time_s=t,recovering=recovering,loads_n=pad_load.tolist()))
+            reach_blend+=np.clip(float(recovering)-reach_blend,-dt/.04,dt/.04)
         for digit_i,(acts,dofs,reference,geoms) in enumerate(grip_digits):
             best_dist=.05
             contact=None
@@ -767,6 +1179,31 @@ for step in range(round((((1.05 if args.preload else .8) if args.test_hold else 
                     control+=jac[:,dofs].T@force/sim.actuator_gainprm[acts,0]
             if args.search_reference:
                 control=searched_refs[digit_i]
+                if args.patch_stiffness:
+                    control=control+patch_torque[dofs]/sim.actuator_gainprm[acts,0]
+                    if args.pad_reach_mm:
+                        body,local,pad,bias=registered_pads[digit_i]
+                        if step%4==0 and t>=.20:
+                            point=data.xpos[body]+data.xmat[body].reshape(3,3)@local
+                            inward=-np.r_[pad[:2],0.]
+                            inward/=max(np.linalg.norm(inward),1.e-9)
+                            target=spool_state.xpos+rot@(pad+.001*args.pad_reach_mm*inward)
+                            jac_pad=np.zeros((3,sim.nv))
+                            mujoco.mj_jac(sim,data,jac_pad,None,point,body)
+                            J=jac_pad[:,dofs]
+                            change=J.T@np.linalg.solve(J@J.T+.00008*np.eye(3),target-point)
+                            if args.switch_reach and not recovering:
+                                bias*=.95
+                            elif pad_load[digit_i]<2.:
+                                bias[:]=np.clip(bias+np.clip(.28*change,-.012,.012),-.55,.55)
+                            elif pad_load[digit_i]>5.:
+                                bias*=.95
+                        control+=bias*(reach_blend if args.switch_reach else 1.)
+                    if args.restore_load and contact is not None and t>=.18:
+                        target=args.restore_load*(1.5 if digit_i==0 else 1.)
+                        squeeze=np.clip(target-pad_load[digit_i],-.5*target,target)
+                        torque=jac[:,dofs].T@(-squeeze*outward)
+                        control+=np.clip(torque/sim.actuator_gainprm[acts,0],-.35,.35)
             data.ctrl[acts]=np.clip(control,*sim.actuator_ctrlrange[acts].T)
     if args.balance_preload:
         lo,hi=sim.actuator_ctrlrange[balanced_acts].T
@@ -802,7 +1239,76 @@ for step in range(round((((1.05 if args.preload else .8) if args.test_hold else 
             preload_bias=np.clip(preload_bias+.7*correction,-.35,.35)
             data.qacc_warmstart[:]=warm
             data.ctrl[balanced_acts]=np.clip(base_command+preload_bias,lo,hi)
+    if args.arm_load_compensation:
+        motor_reactions+=(1.-np.exp(-dt/.012))*(data.qfrc_constraint[motor_dofs]-motor_reactions)
+        feedback=0.
+        if args.dynamic_arms:
+            target=data.qpos[motor_q].copy()
+            rate=np.clip((target-last_target)/dt,-4.,4.)
+            last_target=target
+            data.qpos[motor_q]=actual_q
+            data.qvel[motor_dofs]=actual_v
+            mujoco.mj_forward(sim,data)
+            feedback=kp*(target-actual_q)+kd*(rate-actual_v)
+            max_tracking=max(max_tracking,float(np.max(abs(target-actual_q))))
+        reaction=motor_reactions
+        if args.reaction_cap is not None:
+            capacity=args.reaction_cap*np.abs(sim.actuator_gear[arm_motors,0])*np.min(np.abs(sim.actuator_ctrlrange[arm_motors]),axis=1)
+            reaction=np.clip(motor_reactions,-capacity,capacity)
+        command=(feedback+data.qfrc_bias[motor_dofs]-data.qfrc_passive[motor_dofs]-reaction)/sim.actuator_gear[arm_motors,0]
+        bounded=np.clip(command,*sim.actuator_ctrlrange[arm_motors].T)
+        saturated_steps+=int(np.any(np.abs(bounded-command)>1.e-6))
+        saturation_counts+=np.abs(bounded-command)>1.e-6
+        data.ctrl[arm_motors]=bounded
+    if args.forecast_grip:
+        nominal_ctrl=data.ctrl[forecast_acts].copy()
+        if .4<=t<4.1 and first_grasp_loss is None and step%100==0:
+            proposals=[forecast_bias,.5*forecast_bias,np.zeros_like(forecast_bias)]
+            proposals+=[np.clip(forecast_bias+rng.normal(0,.16,len(forecast_bias)),-.5,.5) for _ in range(6)]
+            costs=[]
+            for offset in proposals:
+                pred=copy.copy(data)
+                pred.ctrl[forecast_acts]=np.clip(nominal_ctrl+offset,*sim.actuator_ctrlrange[forecast_acts].T)
+                last_joint=joints.copy()
+                cost=0.
+                for k in range(100):
+                    u=np.clip((motion_t+k*dt*4./args.orbit_seconds-.25)/4.,0.,1.)
+                    progress=(len(tracks)-1)*u*u*(3-2*u)
+                    ix=min(int(progress),len(tracks)-2)
+                    w=progress-ix
+                    cmd=(1-w)*tracks[ix]+w*tracks[ix+1]
+                    pred.qpos[frozen]=fixed_pose
+                    pred.qpos[moving]=cmd
+                    pred.qvel[robot_velocity]=0.
+                    pred.qvel[vel]=(cmd-last_joint)/dt
+                    last_joint=cmd
+                    mujoco.mj_step(sim,pred)
+                    if np.any(pred.warning.number>data.warning.number) or pred.time<data.time:
+                        cost=1.e6
+                        break
+                    if k%10==9:
+                        goal=(1-w)*positions[ix]+w*positions[ix+1]
+                        err=np.linalg.norm(pred.body("bandage_spool").xpos-goal)
+                        slip_rot=Rotation.from_matrix((pred.body(wrist).xmat.reshape(3,3)@relative.T)@pred.body("bandage_spool").xmat.reshape(3,3).T).magnitude()
+                        contacts=set()
+                        for c in pred.contact:
+                            if handle_id in c.geom and c.dist<=0:
+                                other=c.geom[1] if c.geom[0]==handle_id else c.geom[0]
+                                if other in digit_for_geom: contacts.add(digit_for_geom[other])
+                        cost+=(1+k/100)*(err+.008*slip_rot+.004*(0 not in contacts or len(contacts)<2))
+                costs.append(cost+.001*np.linalg.norm(offset))
+                del pred
+            choice=int(np.argmin(costs))
+            forecast_bias=np.asarray(proposals[choice]).copy()
+            forecast_history.append(dict(t_s=t,choice=choice,costs=costs,bias=forecast_bias.tolist()))
+        data.ctrl[forecast_acts]=np.clip(nominal_ctrl+forecast_bias,*sim.actuator_ctrlrange[forecast_acts].T)
     mujoco.mj_step(sim,data)
+    if any(data.warning[int(w)].number for w in (mujoco.mjtWarning.mjWARN_BADQACC,mujoco.mjtWarning.mjWARN_BADQVEL,mujoco.mjtWarning.mjWARN_BADQPOS)) or data.time<t:
+        numerical_failure=t
+        break
+    if args.dynamic_arms:
+        actual_q=data.qpos[motor_q].copy()
+        actual_v=data.qvel[motor_dofs].copy()
     if args.force_feedback:
         load=np.zeros(len(grip_digits))
         for ci,c in enumerate(data.contact):
@@ -819,7 +1325,7 @@ for step in range(round((((1.05 if args.preload else .8) if args.test_hold else 
         max_grasp_slip=max(max_grasp_slip,slip)
         if slip>.02 and first_grasp_loss is None:
             first_grasp_loss=t
-    rows=data.flexvert_xpos[cloth].reshape(-1,2,3)[::-1]
+    rows=fabric_rows(data)
     arm_axis=data.body("training_forearm_dynamic").xmat.reshape(3,3) @ np.array([.34,-.17,-.04])
     arm_axis/=np.linalg.norm(arm_axis)
     x=np.cross([0.,0.,1.],arm_axis)
@@ -828,6 +1334,7 @@ for step in range(round((((1.05 if args.preload else .8) if args.test_hold else 
     delta=rows[:args.clasp_row+1].mean(axis=1)-data.geom("manikin_forearm").xpos
     angle=np.unwrap(np.arctan2(delta@y,delta@x))
     turns=(angle[-1]-angle[0])/(2*np.pi)
+    arc_increment=0.
     if args.contact_grasp and motion_t<5 and first_grasp_loss is None:
         arm=data.body("training_forearm_dynamic")
         tool_local=arm.xmat.reshape(3,3).T@(data.body("bandage_spool").xpos-data.geom("manikin_forearm").xpos)
@@ -835,7 +1342,8 @@ for step in range(round((((1.05 if args.preload else .8) if args.test_hold else 
         if t>=.25+transfer_duration or not args.preload:
             if previous_spool_angle is not None:
                 change=tool_angle-previous_spool_angle
-                carried_arc+=np.arctan2(np.sin(change),np.cos(change))
+                arc_increment=np.arctan2(np.sin(change),np.cos(change))
+                carried_arc+=arc_increment
             carried_turns_peak=max(carried_turns_peak,abs(carried_arc)/(2*np.pi))
             material_turns_before_slip=max(material_turns_before_slip,abs(turns))
             previous_spool_angle=tool_angle
@@ -843,7 +1351,9 @@ for step in range(round((((1.05 if args.preload else .8) if args.test_hold else 
         max_turns=max(max_turns,abs(turns))
     gap=1000*np.linalg.norm(rows[0]-rows[args.clasp_row],axis=1).max()
     radii=np.hypot(delta@x,delta@y)
-    if motion_t>=5.25:
+    observe_release=(real_release_s is not None and t-real_release_s>=.25) if args.contact_finish else motion_t>=5.25
+    if observe_release:
+        release_observation_s+=dt
         free_hold_gap=max(free_hold_gap,float(np.max(abs(radii-.048))))
         free_hold_error=max(free_hold_error,abs(abs(turns)-1))
     if 2.<motion_t<5. and step%10==0:
@@ -858,17 +1368,53 @@ for step in range(round((((1.05 if args.preload else .8) if args.test_hold else 
                                       material_turns=float((winding[candidates[ix]]-winding[0])/(2*np.pi)))
     normal=0.
     tab=rows[args.clasp_row]
+    snap_press=0.
     segment=tab[1]-tab[0]
     hands=set()
+    hand_on_strip=False
     digit_load=np.zeros(2)
+    brace_loaded=False
     digit_normals=[None,None]
+    contact_axes=[]
     for ci,c in enumerate(data.contact):
+        if min(c.geom)>=0 and handle_id in c.geom:
+            other=c.geom[1] if c.geom[0]==handle_id else c.geom[0]
+            if other in digit_for_geom:
+                reaction=np.zeros(6)
+                mujoco.mj_contactForce(sim,data,ci,reaction)
+                if reaction[0]>.1:
+                    contact_axes.append((digit_for_geom[other],c.frame[:3].copy()*(1 if c.geom[0]==handle_id else -1)))
+        if args.snap and min(c.geom)>=0 and any(sim.geom(g).name=="snap_button" for g in c.geom):
+            if any(sim.body(sim.geom_bodyid[g]).name.startswith("g1_b/wuji_right/") for g in c.geom):
+                reaction=np.zeros(6)
+                mujoco.mj_contactForce(sim,data,ci,reaction)
+                snap_press+=reaction[0]
+        if args.snap and c.dist<=0 and min(c.geom)>=0:
+            pair=[sim.body(sim.geom_bodyid[g]).name for g in c.geom]
+            if any(n.startswith("snap_") for n in pair) and any(n.startswith(hand_prefixes) for n in pair):
+                hand_on_strip=True
+        if args.moving_brace and handle_id in c.geom and min(c.geom)>=0:
+            if any(sim.body(sim.geom_bodyid[g]).name.endswith("wuji_right/r_index_finger_distal") for g in c.geom):
+                load=np.zeros(6)
+                mujoco.mj_contactForce(sim,data,ci,load)
+                brace_loaded|=bool(load[0]>.01)
+        if args.finger_stop_mm and min(c.geom)>=0 and any(sim.geom(g).name.startswith("handle_stop_") for g in c.geom):
+            if any(sim.body(sim.geom_bodyid[g]).name.startswith("g1_b/wuji_left/") for g in c.geom):
+                stop_hand_pen=max(stop_hand_pen,-1000*c.dist)
+                if step==0: stop_initial_pen=max(stop_initial_pen,-1000*c.dist)
+                reaction=np.zeros(6)
+                mujoco.mj_contactForce(sim,data,ci,reaction)
+                stop_force=max(stop_force,reaction[0])
         if args.finger_saddle and min(c.geom)>=0 and any(g in saddle_geoms for g in c.geom):
             hook=next(g for g in c.geom if g in saddle_geoms)
             other=c.geom[1] if c.geom[0]==hook else c.geom[0]
             digit=saddle_geoms[hook][7:].rsplit("_",1)[0]
             intended=sim.body(sim.geom_bodyid[other]).name.startswith("g1_b/wuji_left/l_"+digit+"_")
             slot=0 if intended else 1
+            if step==0: saddle_initial_pen[slot]=max(saddle_initial_pen[slot],-c.dist*1000)
+            if first_grasp_loss is None: saddle_preloss_pen[slot]=max(saddle_preloss_pen[slot],-c.dist*1000)
+            if -c.dist*1000>saddle_penetration[slot]:
+                saddle_worst[slot]=dict(t_s=t,geom=sim.geom(other).name,other=sim.body(sim.geom_bodyid[other]).name,rail=saddle_geoms[hook])
             saddle_penetration[slot]=max(saddle_penetration[slot],-c.dist*1000)
             wrench=np.zeros(6)
             mujoco.mj_contactForce(sim,data,ci,wrench)
@@ -890,7 +1436,10 @@ for step in range(round((((1.05 if args.preload else .8) if args.test_hold else 
                     digit_normals[digit_index]=c.frame[:3].copy()*(1 if c.geom[0]==sim.geom("bandage_handle_prototype").id else -1)
         if c.dist<=0:
             body_names=[sim.body(sim.geom_bodyid[g]).name for g in c.geom if g>=0]
-            if cloth_id in c.flex or any(n.startswith(("training_","bandage_spool","payout_drum","dressing_pad")) for n in body_names):
+            on_bandage=not cloth_ids.isdisjoint(c.flex) or any(n.startswith("snap_") for n in body_names)
+            if on_bandage and any(n.startswith(hand_prefixes) for n in body_names):
+                hand_on_strip=True
+            if on_bandage or any(n.startswith(("training_","bandage_spool","payout_drum","dressing_pad")) for n in body_names):
                 hands.update(i for i,prefix in enumerate(hand_prefixes) if any(n.startswith(prefix) for n in body_names))
         if min(c.geom)>=0 and -c.dist>peak_pen:
             pair=[sim.body(sim.geom_bodyid[g]).name for g in c.geom]
@@ -899,7 +1448,7 @@ for step in range(round((((1.05 if args.preload else .8) if args.test_hold else 
                 n.startswith(("training_","g1_")) and not n.startswith("g1_b/wuji_left/") for n in pair)
             if roll or cross:
                 peak_pen,worst_pair=-c.dist,pair
-        if cloth_id not in c.flex or not any(g>=0 and sim.body(sim.geom_bodyid[g]).name.startswith("g1_b/wuji_right/") for g in c.geom):
+        if cloth_ids.isdisjoint(c.flex) or not any(g>=0 and sim.body(sim.geom_bodyid[g]).name.startswith("g1_b/wuji_right/") for g in c.geom):
             continue
         point=tab[0]+segment*np.clip((c.pos-tab[0])@segment/max(segment@segment,1.e-12),0,1)
         if np.linalg.norm(c.pos-point)<.006:
@@ -908,6 +1457,50 @@ for step in range(round((((1.05 if args.preload else .8) if args.test_hold else 
             normal+=max(0.,wrench[0])
     for i in hands:
         hand_frames[i]+=1
+    prior_opposition=opposition
+    opposition=any(a!=b and u@v<-.5 for k,(a,u) in enumerate(contact_axes) for b,v in contact_axes[k+1:])
+    if opposition and prior_opposition:
+        arc_in_opposition+=arc_increment
+    if args.contact_grasp and t>=.25 and motion_t<5.:
+        arm=data.body("training_forearm_dynamic")
+        tool_local=arm.xmat.reshape(3,3).T@(data.body("bandage_spool").xpos-data.geom("manikin_forearm").xpos)
+        observed_angle=np.arctan2(tool_local@local_y,tool_local@local_x)
+        if opposition and prior_opposition and last_observed_angle is not None:
+            delta_angle=observed_angle-last_observed_angle
+            delta_angle=np.arctan2(np.sin(delta_angle),np.cos(delta_angle))
+            held_arc+=delta_angle
+            sum_loaded_arc+=delta_angle
+            longest_held_arc=max(longest_held_arc,abs(held_arc))
+        else:
+            held_arc=0.
+        last_observed_angle=observed_angle
+    if first_grasp_loss is None:
+        preloss_peak_pen=peak_pen
+        preloss_middle_pen=middle_spool_pen
+    if brace_loaded and motion_t>=.25 and first_grasp_loss is None:
+        brace_time+=dt
+    if args.snap:
+        socket=data.body("snap_socket")
+        relative_head=socket.xmat.reshape(3,3).T@(data.geom("snap_head").xpos-socket.xpos)
+        lateral=np.linalg.norm(relative_head[:2])
+        height=relative_head[2]
+        snap_peak_press=max(snap_peak_press,snap_press)
+        snap_seated=lateral<.001 and -.001*args.snap_profile<height<.003*args.snap_profile
+        if abs(turns)>.95:
+            error=np.linalg.norm(relative_head-[0.,0.,.002*args.snap_profile])
+            if snap_best is None or error<snap_best["error_m"]:
+                snap_best=dict(time_s=t,error_m=error,lateral_mm=1000*lateral,height_mm=1000*height,press_n=snap_press)
+            if lateral<.005 and height>.004*args.snap_profile: snap_ever_outside=True
+            if snap_seated and snap_ever_outside and snap_press>.01 and engaged is None: engaged=t
+    if observe_release and tail_released:
+        if engaged is not None and (not args.snap or snap_seated) and not hand_on_strip and abs(abs(turns)-1)<=.05 and np.max(abs(radii-.048))<=.005:
+            last_clean_hold+=dt
+            longest_clean_hold=max(longest_clean_hold,last_clean_hold)
+        else:
+            last_clean_hold=0.
+    if args.patch_stiffness and step%10==0 and .24<=t<=1.8:
+        patch_log.append(dict(time_s=t,tracking_mm=1000*slip,force_n=np.linalg.norm(patch_wrenches,axis=1).tolist(),
+                              previous_step_handle_normal_n=pad_load.copy().tolist()))
     peak_digit_load=np.maximum(peak_digit_load,digit_load)
     if min(digit_load)>.05 and digit_normals[0]@digit_normals[1]<-.5:
         opposed_s+=dt
@@ -918,7 +1511,7 @@ for step in range(round((((1.05 if args.preload else .8) if args.test_hold else 
             gap_best=dict(time_s=t,gap_mm=gap,force_n=normal)
             gap_best.update(edge_axial_mm=(1000*(tab-rows[0])@arm_axis).tolist(),
                             radial_error_mm=float(1000*np.max(abs(radii-.048))))
-        if gap<=3 and normal>.01 and engaged is None:
+        if not args.snap and gap<=3 and normal>.01 and engaged is None:
             data.eq_active[clasp_ids]=1
             engaged=t
     if step%(10 if args.test_hold and args.force_feedback else 100)==0:
@@ -937,7 +1530,16 @@ report=dict(scope="Prescribed robot joints and spool grasp, dynamic forearm and 
             spool_right_middle_penetration_mm=1000*middle_spool_pen,
             peak_b_self_penetration_mm=1000*peak_self_pen,
             warnings=data.warning.number.tolist(),samples=samples)
+report.update(numerical_failure_s=numerical_failure,completed_rollout=numerical_failure is None)
+report["release_observation_s"]=release_observation_s
+if release_observation_s==0.:
+    report.update(free_hold_radial_error_mm=None,free_hold_winding_error_turns=None)
 if args.contact_grasp:
+    report.update(longest_unassisted_clasped_fit_s=longest_clean_hold)
+    report.update(net_turns_during_opposed_handle_contact_before_slip=abs(arc_in_opposition)/(2*np.pi),
+                  longest_continuous_opposed_arc_turns=longest_held_arc/(2*np.pi),net_opposed_arc_all_turns=abs(sum_loaded_arc)/(2*np.pi),
+                  preloss_peak_rigid_penetration_mm=1000*preloss_peak_pen,preloss_middle_penetration_mm=1000*preloss_middle_pen,
+                  tail_fixtures_released=tail_released)
     report.update(spool_turns_before_first_20mm_slip=carried_turns_peak,
                   material_turns_before_first_20mm_slip=material_turns_before_slip)
     report.update(scope="Prescribed robot joints, freely moving spool, dynamic forearm and uncut cloth",
@@ -953,19 +1555,63 @@ if args.follow_forearm:
     suffix+="_follow"
 if args.protected_guide:
     suffix+="_clear"
+    if args.gate_guide:
+        suffix+="_phase"
+        report["active_seam_guidance_s"]=guide_active_time
+    if args.guard_step:
+        suffix+="_guardstep"
+        if args.clearance_watch:
+            suffix+="_watch"
+        report["reduced_guide_steps"]=guard_reduced_steps
 if args.support_feedback:
     suffix+="_support"
+    if args.settle_palm:
+        suffix+="_settle"
 if args.steer_roll:
     suffix+="_steer"
 if args.contact_grasp:
     suffix+="_freegrasp"
+    if args.opposite_handle: suffix+="_opposite"
 if args.precut:
     report["scope"]=report["scope"].replace("uncut cloth","perforated cloth")
     suffix+="_precut"
+if args.snap:
+    suffix+="_snap"
+    if args.contact_finish:
+        suffix+="_seatpress"
+        report.update(actual_cloth_fixture_release_s=real_release_s,distal_button_control_s=finish_pad_time)
+    if args.grip_clock: suffix+="_paced"
+    if args.backing_window: suffix+="_window"
+    if args.snap_profile!=1: suffix+=f"_thin{args.snap_profile:g}"
+    report.update(snap_closest_after_wrap=snap_best,snap_peak_right_hand_press_n=snap_peak_press,
+                  ideal_seam_constraints_active=data.eq_active[clasp_ids].tolist(),snap_seated_at_end=bool(snap_seated))
+if args.arm_load_compensation:
+    suffix+="_armload"
+    if args.forecast_grip:
+        suffix+="_forecast"
+        report["loaded_grip_forecasts"]=forecast_history
+    if args.reaction_cap is not None: suffix+=f"_cap{args.reaction_cap:g}"
+    report.update(arm_motor_count=len(arm_motors),arm_saturated_s=saturated_steps*dt)
+    report["motor_saturation_s"]=dict(zip(motor_names,saturation_counts*dt))
+    if args.dynamic_arms:
+        suffix+="_dynamic"
+        report.update(scope="Torque-driven arms, waist and spool-grasp fingers; prescribed remainder of robot poses; dynamic cloth and free spool",
+                      peak_motor_tracking_error_rad=max_tracking)
 if args.registered:
     suffix+="_registered"
 if args.search_reference:
     suffix+="_refsearch"
+    if args.patch_stiffness:
+        suffix+=f"_patch{args.patch_stiffness:g}"
+        if args.patch_damping: suffix+=f"_damp{args.patch_damping:g}"
+        if args.restore_load:
+            suffix+=f"_normal{args.restore_load:g}"
+        if args.pad_reach_mm:
+            suffix+=f"_reach{args.pad_reach_mm:g}"
+            if args.switch_reach:
+                suffix+="_switch"
+                report["recovery_switches_first_1p5s"]=switch_events
+        report.update(patch_feedback_trace=patch_log,patch_stiffness_n_m=args.patch_stiffness)
     if args.fit_loaded:
         suffix+="_loadedfit"
     if args.reference_record:
@@ -973,6 +1619,27 @@ if args.search_reference:
     report["reduced_grasp_search"]=search_result
 if args.loaded_grip_n:
     suffix+=f"_grip{args.loaded_grip_n:g}N"
+if args.band_prestrain:
+    suffix+=f"_strain{args.band_prestrain:g}"
+    report["longitudinal_rest_shortening"]=args.band_prestrain
+if args.orbit_seconds!=4.:
+    suffix+=f"_orbit{args.orbit_seconds:g}s"
+    report["orbit_duration_s"]=args.orbit_seconds
+if args.release_proof_seconds!=1.75:
+    suffix+=f"_proof{args.release_proof_seconds:g}s"
+    report["requested_release_observation_s"]=args.release_proof_seconds
+if args.roll_trim_deg:
+    suffix+=f"_rolltrim{args.roll_trim_deg:g}"
+    report["palm_shaft_roll_trim_deg"]=args.roll_trim_deg
+if args.reel_servo:
+    suffix+=f"_reelservo{args.reel_servo:g}"
+    report.update(reel_servo_gain=args.reel_servo,final_wrist_trim_mm=(1000*reel_trim).tolist())
+if args.palm_follow:
+    suffix+=f"_palm{args.palm_follow:g}"
+if args.finger_stop_mm:
+    suffix+=f"_stop{args.finger_stop_mm:g}"
+    report.update(stop_radius_mm=args.finger_stop_mm,stop_axial_m=stop_z,stop_initial_hand_penetration_mm=stop_initial_pen,
+                  stop_peak_hand_penetration_mm=stop_hand_pen,stop_peak_normal_n=stop_force)
 if args.test_hold:
     suffix+="_holdonly"
     report.update(test="stationary grasp only",free_hold_radial_error_mm=None,free_hold_winding_error_turns=None)
@@ -1012,9 +1679,18 @@ if args.balance_preload:
     report.update(preload_balance_trace=balance_trace,stand_wrench_at_release=support_wrench.tolist())
 if args.finger_saddle:
     suffix+="_saddle"
+    if args.route_support:
+        suffix+="_routed"
+        report["support_routing"]=routing
+    if args.support_arc!=250.: suffix+=f"_arc{args.support_arc:g}"
+    if args.support_gap_mm!=3.: suffix+=f"_gap{args.support_gap_mm:g}"
     if args.upper_rail:
         suffix+="_upper"
-    report.update(handle_variant="Two open 250-degree finger supports, initially seated",support_radius_mm=saddle_sizes)
+    report.update(handle_variant=f"Two open {args.support_arc:g}-degree finger supports, initially seated",support_radius_mm=saddle_sizes,
+                  support_initial_penetration_mm=saddle_initial_pen.tolist(),support_preloss_penetration_mm=saddle_preloss_pen.tolist(),support_worst=saddle_worst)
+    if args.closed_loops:
+        suffix+="_loops"
+        report["handle_variant"]="Two closed prototype loops with the fingers initially inserted; no insertion path tested"
     report.update(support_intended_penetration_mm=saddle_penetration[0],support_other_penetration_mm=saddle_penetration[1],
                   support_peak_single_contact_n=saddle_peak_force)
 if args.enclose:
@@ -1022,6 +1698,9 @@ if args.enclose:
 if args.brace_handle:
     report["initial_right_index_support_error_mm"]=brace_error
     suffix+="_brace"
+    if args.moving_brace:
+        suffix+="_moving"
+        report["loaded_support_before_grasp_loss_s"]=brace_time
 if args.centered_yoke:
     suffix+="_yoke"
 if args.fit_yoke_arm:
@@ -1034,4 +1713,10 @@ if args.clasp_row!=85:
 suffix+="_elbowfix"
 if "_self" in args.trajectory.stem:
     suffix+="_"+hashlib.sha256(args.trajectory.read_bytes()).hexdigest()[:10]
-(OUT/f"dual_spool_integrated_cloth_replay{suffix}.json").write_text(json.dumps(report,indent=2)+"\n")
+filename=f"dual_spool_integrated_cloth_replay{suffix}.json"
+if len(filename)>245:
+    label=hashlib.sha256(filename.encode()).hexdigest()[:12]
+    report["full_configuration_label"]=filename
+    filename=f"dual_spool_integrated_cloth_replay_refsearch_patch_run_{label}.json"
+report["arguments"]={name:(str(value) if isinstance(value,Path) else value) for name,value in vars(args).items()}
+(OUT/filename).write_text(json.dumps(report,indent=2)+"\n")

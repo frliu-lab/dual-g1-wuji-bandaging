@@ -36,7 +36,27 @@ parser.add_argument('--repress',action='store_true',help='Reacquire the seam for
 parser.add_argument('--surface-press', action='store_true', help='Guide the distal collision surface to the separated edge during the second press')
 parser.add_argument('--intercept-mm',type=float,help='Begin surface interception when both incoming edges first enter this radius')
 parser.add_argument('--stage-edge',action='store_true',help='Preposition the distal pad just beyond the band width before seam arrival')
+parser.add_argument('--predict-feed',action='store_true',help='Coordinate roll feed and distal press with short contact-dynamics rollouts on the mandrel')
+parser.add_argument('--predict-pad',action='store_true',help='Include finger-mount corrections and measured local contact in feed prediction')
+parser.add_argument('--snap',action='store_true',help='Use the cloth-mounted physical snap and measure its capture after index pressure')
+parser.add_argument('--snap-feed',type=int,choices=(-1,1),help='Align the actual head and socket by axial feed and roll phase near the end of winding')
+parser.add_argument('--backing-window',action='store_true',help='Wind the cutout-backed mechanical snap used in the prewrapped test')
+parser.add_argument('--landing-guide',type=int,choices=(-1,1),help='Guide axial feed from the last band row already laid against the mandrel')
+parser.add_argument('--snap-profile',type=float,default=1.)
+parser.add_argument('--band-prestrain',type=float,default=0.)
 args = parser.parse_args()
+if args.landing_guide and not args.snap_feed: parser.error('Landing feedback requires snap feed')
+if args.snap_profile!=1. and not (args.backing_window and .25<=args.snap_profile<=1.):
+    parser.error('Thin snaps need cutout backing and a profile in the range .25–1')
+if args.backing_window and not args.snap: parser.error('Backing windows require the mechanical snap')
+if args.snap_feed and not args.snap:
+    parser.error('Hardware alignment requires the cloth-mounted snap')
+if args.snap and not (args.surface_press and args.precut and args.withdraw):
+    parser.error('Physical snap needs a cuttable strip, surface pressing and withdrawal')
+if args.predict_pad and not args.predict_feed:
+    parser.error('Pad prediction requires predictive feed')
+if args.predict_feed and not (args.surface_press and args.withdraw and not args.orbit_trace):
+    parser.error('Predictive feed requires independent staged surface press and withdrawal')
 if args.stage_edge and not args.intercept_mm:
     parser.error('Edge staging needs an interception window')
 if args.intercept_mm is not None and not (args.surface_press and 3<args.intercept_mm<=40):
@@ -168,9 +188,27 @@ if args.precut:
     if clasp_row >= 89:
         parser.error('Clasp must lie on the retained 89-row length')
     split_strip(root,strip,points,89)
+if args.snap:
+    from check_snap_coupon import attach_snap_to_strip
+    attach_snap_to_strip(root,np.fromstring(strip.get('point'),sep=' ').reshape(-1,3),clasp_row,np.r_[tail[:2]-center,0.],profile=args.snap_profile)
+    if args.backing_window:
+        from check_snap_coupon import cut_backing_windows
+        vertex_names=cut_backing_windows(root,strip,clasp_row)
 m = mujoco.MjModel.from_xml_string(ET.tostring(root,encoding='unicode'))
-flex_id=mujoco.mj_name2id(m,mujoco.mjtObj.mjOBJ_FLEX,'joint_bandage_strip')
-fabric=slice(m.flex_vertadr[flex_id],m.flex_vertadr[flex_id]+m.flex_vertnum[flex_id])
+if args.band_prestrain:
+    from check_snap_coupon import set_band_rest_strain
+    set_band_rest_strain(m,args.band_prestrain)
+if args.backing_window:
+    cloth_ids={mujoco.mj_name2id(m,mujoco.mjtObj.mjOBJ_FLEX,f"snap_span_{k}") for k in range(2)}
+    vertex_bodies=np.array([[m.body(n).id for n in pair] for pair in vertex_names])
+    def read_rows(data):
+        return data.xpos[vertex_bodies]
+else:
+    flex_id=mujoco.mj_name2id(m,mujoco.mjtObj.mjOBJ_FLEX,'joint_bandage_strip')
+    cloth_ids={flex_id}
+    fabric=slice(m.flex_vertadr[flex_id],m.flex_vertadr[flex_id]+m.flex_vertnum[flex_id])
+    def read_rows(data):
+        return data.flexvert_xpos[fabric].reshape(-1,2,3)[::-1]
 if args.clasp:
     m.eq_data[4:6,:6] = 0.  # Capture the vertex centres when the overlap reaches them.
 d = mujoco.MjData(m)
@@ -194,6 +232,20 @@ if args.contact_press:
 hold_winding_error = 0.
 release_step=4000 if args.repress else 2500
 second_press=None
+snap_closest=None
+snap_button_force=0.
+snap_armed=False
+snap_hold_steps=0
+snap_peak_force=0.
+snap_phase_trim=0.
+snap_height_trim=0.
+snap_tracking=False
+landing_trace=[]
+feed_offset=np.zeros(3)
+feed_velocity=np.zeros(3)
+feed_trace=[]
+finger_offset=np.zeros(3)
+finger_velocity=np.zeros(3)
 if args.surface_press:
     distal=m.body('g1_b/wuji_right/r_index_finger_distal').id
     mesh_geom=next(g for g in range(m.ngeom) if m.geom_bodyid[g]==distal and m.geom_contype[g])
@@ -208,11 +260,14 @@ if args.orbit_trace:
     axial=.001*np.asarray([r['axial_error_mm'] for r in trace])
     trace_progress=np.linspace(0,1,len(trace))
 for step in range(release_step+5500 if args.withdraw else release_step+1000 if args.release_tail else 3000):
+    if args.predict_pad:
+        mount_id=m.body_mocapid[m.body('finger_mount').id]
+        d.mocap_pos[mount_id]-=finger_offset
     if args.wuji_index:
         phase=step-args.index_shift_ms
         if args.press_after_feed:
             if args.track_tab and index_approach is None and step>1000:
-                strip_line=d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1][:clasp_row+1].mean(axis=1)[:,:2]-center
+                strip_line=read_rows(d)[:clasp_row+1].mean(axis=1)[:,:2]-center
                 winding=np.unwrap(np.arctan2(strip_line[:,1],strip_line[:,0]))
                 if winding[-1]-winding[0]>1.7*np.pi:
                     index_approach=step
@@ -228,7 +283,7 @@ for step in range(release_step+5500 if args.withdraw else release_step+1000 if a
                 if index_approach is None:
                     jig[0]=-.065
             if args.track_tab and index_approach is not None and engaged is None and step<2450:
-                rows=d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1]
+                rows=read_rows(d)
                 anchor=rows[0].mean(axis=0)
                 target=rows[clasp_row].mean(axis=0)
                 outward=target[:2]-center
@@ -246,7 +301,7 @@ for step in range(release_step+5500 if args.withdraw else release_step+1000 if a
             jig=d.mocap_pos[m.body_mocapid[m.body('finger_mount').id]]
             if step==950:
                 edge_mount=jig.copy()
-            rows=d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1]
+            rows=read_rows(d)
             edge=rows[0].mean(axis=0)
             direction=edge[:2]-center
             direction/=max(np.linalg.norm(direction),1.e-9)
@@ -256,13 +311,14 @@ for step in range(release_step+5500 if args.withdraw else release_step+1000 if a
             edge_mount+=error*min(.12,.00035/max(np.linalg.norm(error),1.e-9))
             jig[:]=np.clip(edge_mount,[-.070,-.070,-.17],[.070,.070,.035])
             d.ctrl[:]=np.tile([.12,0.,.10,.06],len(d.ctrl)//4)
-        if args.repress and step>=(1500 if args.intercept_mm else 2180):
+        if args.repress and step>=(1200 if args.snap_feed else (1500 if args.intercept_mm else 2180)):
             jig=d.mocap_pos[m.body_mocapid[m.body('finger_mount').id]]
-            rows=d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1]
+            rows=read_rows(d)
             anchor=rows[0].mean(axis=0)
             tab=rows[clasp_row].mean(axis=0)
             if second_press is None:
-                if np.linalg.norm(rows[0]-rows[clasp_row],axis=1).max()<.001*(args.intercept_mm or 8):
+                approach=args.snap_feed and snap_tracking and np.linalg.norm(d.geom('snap_head').xpos-d.body('snap_socket').xpos)<.045
+                if approach or np.linalg.norm(rows[0]-rows[clasp_row],axis=1).max()<.001*(args.intercept_mm or 8):
                     second_press=step
                     mount_cmd=jig.copy()
             if second_press is not None:
@@ -283,6 +339,17 @@ for step in range(release_step+5500 if args.withdraw else release_step+1000 if a
                     radial=np.r_[direction,0.]
                     press_bias=np.clip(press_bias+.00008*(.12-normal),-.001,.003)
                     goal=target+radial*(.004 if elapsed<.18 else -press_bias)
+                    if args.snap:
+                        socket=d.body('snap_socket')
+                        normal_axis=socket.xmat.reshape(3,3)[:,2]
+                        button=d.geom('snap_button').xpos
+                        goal=button+(.004 if elapsed<.18 else -.001)*normal_axis
+                        if args.snap_feed:
+                            delta=socket.xpos+.006*normal_axis-d.geom('snap_head').xpos
+                            tangent=delta-normal_axis*(delta@normal_axis)
+                            goal=button+(.006 if np.linalg.norm(tangent)>.004 else -.001)*normal_axis
+                            goal+=tangent*min(.4,.002/max(np.linalg.norm(tangent),1.e-9))
+                        tip=vertices[np.argmin(np.linalg.norm(vertices-button,axis=1))]
                 error=goal-tip
                 mount_cmd+=error*min(.05,.00035/max(np.linalg.norm(error),1.e-9))
                 jig[:]=np.clip(mount_cmd,[-.055,-.055,-.17],[.055,.055,.035])
@@ -290,7 +357,7 @@ for step in range(release_step+5500 if args.withdraw else release_step+1000 if a
     if args.pinch_assist:
         d.xfrc_applied[:] = 0.
     if args.clasp and engaged is None and 1500 <= step < release_step:
-        rows = d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1]
+        rows = read_rows(d)
         delta = rows[:clasp_row+1].mean(axis=1)[:,:2]-center
         arc = np.unwrap(np.arctan2(delta[:,1],delta[:,0]))
         if arc[-1]-arc[0]>1.9*np.pi:
@@ -312,7 +379,7 @@ for step in range(release_step+5500 if args.withdraw else release_step+1000 if a
                     force=diff[side]*min(80.,.4/max(np.linalg.norm(diff[side]),1.e-9))
                     d.xfrc_applied[bodies[clasp_row,side],:3] = force
                     d.xfrc_applied[bodies[0,side],:3] = -force
-        if (arc[-1]-arc[0] > 1.9*np.pi and np.linalg.norm(rows[0]-rows[clasp_row],axis=1).max() <= .003
+        if (not args.snap and arc[-1]-arc[0] > 1.9*np.pi and np.linalg.norm(rows[0]-rows[clasp_row],axis=1).max() <= .003
             and (not args.loaded_index_clasp or normal>.01)):
             d.eq_active[4:6] = 1
             engaged = float(d.time)
@@ -329,7 +396,7 @@ for step in range(release_step+5500 if args.withdraw else release_step+1000 if a
         phase=u*u*(3-2*u)
         angle=np.interp(phase,trace_progress,angles)
     if args.align_feed and index_approach is not None:
-        rows=d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1]
+        rows=read_rows(d)
         a,b=rows[[0,clasp_row]].mean(axis=1)
         if alignment_angle is None:
             alignment_angle=angle
@@ -340,6 +407,32 @@ for step in range(release_step+5500 if args.withdraw else release_step+1000 if a
             alignment_height=np.clip(alignment_height+np.clip(.015*(a[2]-b[2]),-.00012,.00012),-.024,.024)
         angle=alignment_angle
         d.mocap_pos[0,2]=alignment_height
+    if args.snap_feed:
+        if args.landing_guide and 300<step<release_step-120 and not snap_tracking:
+            line=read_rows(d)[:clasp_row+1].mean(axis=1)
+            radius_now=np.linalg.norm(line[:,:2]-center,axis=1)
+            off=np.flatnonzero(abs(radius_now[4:]-.048)>.007)
+            last=int(off[0]+3) if len(off) else clasp_row
+            if last>=7:
+                predicted_z=line[last,2]+.75*(line[last,2]-line[last-3,2])
+                err=d.body("snap_socket").xpos[2]-predicted_z
+                snap_height_trim=np.clip(snap_height_trim+np.clip(args.landing_guide*.007*err,-.00008,.00008),-.032,.032)
+                if step%30==0:
+                    landing_trace.append([step*.001,last,float(predicted_z),float(snap_height_trim)])
+        if step>1100 and not snap_tracking:
+            line=read_rows(d)[:clasp_row+1].mean(axis=1)[:,:2]-center
+            arc=np.unwrap(np.arctan2(line[:,1],line[:,0]))
+            snap_tracking=arc[-1]-arc[0]>1.65*np.pi
+        if snap_tracking and step<release_step-120 and engaged is None:
+            socket=d.body("snap_socket")
+            goal=socket.xpos+.006*args.snap_profile*socket.xmat.reshape(3,3)[:,2]
+            head=d.geom("snap_head").xpos
+            a,b=goal[:2]-center,head[:2]-center
+            yaw=np.arctan2(b[0]*a[1]-b[1]*a[0],b@a)
+            snap_phase_trim=np.clip(snap_phase_trim+np.clip(.004*yaw,-.001,.001),-.55,.55)
+            snap_height_trim=np.clip(snap_height_trim+np.clip(args.snap_feed*.005*(goal[2]-head[2]),-.00008,.00008),-.032,.032)
+        angle+=snap_phase_trim
+        d.mocap_pos[0,2]=snap_height_trim
     rot = np.array([[np.cos(angle),-np.sin(angle)],[np.sin(angle),np.cos(angle)]])
     d.mocap_pos[0,:2] = center - rot@center
     if args.orbit_trace:
@@ -348,13 +441,93 @@ for step in range(release_step+5500 if args.withdraw else release_step+1000 if a
     if args.withdraw and step>=release_step:
         progress=min((step-release_step)/500.,1.)
         d.mocap_pos[0,:2] -= .20*(rot@center)/np.linalg.norm(center)*progress**2*(3-2*progress)
+    if args.predict_feed and orbit_stop is not None:
+        d.mocap_pos[0,2]=0.
+        base_pos=d.mocap_pos[0].copy()
+        if engaged is None and step<release_step-100:
+            if (step-orbit_stop)%40==0:
+                rows=read_rows(d)
+                direction=rows[0].mean(axis=0)[:2]-center
+                direction/=max(np.linalg.norm(direction),1.e-9)
+                radial=np.r_[direction,0.]
+                tangent=np.array([-direction[1],direction[0],0.])
+                directions=[np.zeros(3),radial,-radial,tangent,-tangent,np.array([0.,0.,1.]),np.array([0.,0.,-1.])]
+                motions=[(v,np.zeros(3)) for v in directions]
+                if args.predict_pad:
+                    motions.extend((np.zeros(3),v) for v in directions[1:])
+                    motions.extend((v,-radial) for v in (tangent,-tangent))
+                scored=[]
+                for feed_dir,pad_dir in motions:
+                    velocity=.055*feed_dir
+                    test=copy.copy(d)
+                    cost=0.
+                    for tick in range(8):
+                        offset=np.clip(feed_offset+velocity*((tick+1)*.005),-.025,.025)
+                        test.mocap_pos[0]=base_pos+offset
+                        if args.predict_pad:
+                            test.mocap_pos[mount_id]=d.mocap_pos[mount_id]+np.clip(finger_offset+.09*pad_dir*((tick+1)*.005),-.025,.025)
+                        mujoco.mj_step(m,test,nstep=5)
+                        edges=read_rows(test)
+                        gap=np.linalg.norm(edges[clasp_row]-edges[0],axis=1).max()
+                        if args.predict_pad:
+                            tab=edges[clasp_row]
+                            segment=tab[1]-tab[0]
+                            local_load=0.
+                            for ci,c in enumerate(test.contact):
+                                if cloth_ids.isdisjoint(c.flex) or not any(g>=0 and m.geom_bodyid[g]==distal for g in c.geom): continue
+                                point=tab[0]+segment*np.clip((c.pos-tab[0])@segment/max(segment@segment,1.e-12),0,1)
+                                if np.linalg.norm(point-c.pos)<.006:
+                                    reaction=np.zeros(6)
+                                    mujoco.mj_contactForce(m,test,ci,reaction)
+                                    local_load+=reaction[0]
+                            dist=np.linalg.norm(test.site('g1_b/wuji_right/r_index_finger_tip').xpos-tab.mean(axis=0))
+                            gap+=.10*dist+.002*max(0.,1.-local_load/.02)
+                        cost+=(tick+1)*gap
+                    scored.append(cost)
+                choice=int(np.argmin(scored))
+                feed_velocity=.055*motions[choice][0]
+                finger_velocity=.09*motions[choice][1]
+                feed_trace.append([step*.001,choice,float(min(scored)/36)])
+            feed_offset=np.clip(feed_offset+.001*feed_velocity,-.025,.025)
+            finger_offset=np.clip(finger_offset+.001*finger_velocity,-.025,.025)
+        d.mocap_pos[0]=base_pos+feed_offset
+        if args.predict_pad:
+            if engaged is not None or step>=release_step-100:
+                finger_offset*=.96
+            d.mocap_pos[mount_id]+=finger_offset
     mujoco.mj_step(m,d)
+    if args.snap:
+        socket=d.body("snap_socket")
+        rel=socket.xmat.reshape(3,3).T@(d.geom("snap_head").xpos-socket.xpos)
+        lateral=np.linalg.norm(rel[:2])
+        snap_button_force=0.
+        for ci,c in enumerate(d.contact):
+            if m.geom("snap_button").id not in c.geom or min(c.geom)<0: continue
+            if any(m.body(m.geom_bodyid[g]).name.startswith("g1_b/wuji_right/") for g in c.geom):
+                reaction=np.zeros(6)
+                mujoco.mj_contactForce(m,d,ci,reaction)
+                snap_button_force+=reaction[0]
+        snap_peak_force=max(snap_peak_force,snap_button_force)
+        if step>=1500:
+            rows=read_rows(d)
+            loop=rows[:clasp_row+1].mean(axis=1)[:,:2]-center
+            arc=np.unwrap(np.arctan2(loop[:,1],loop[:,0]))
+            if arc[-1]-arc[0]>1.9*np.pi:
+                error=np.linalg.norm(rel-[0,0,.002*args.snap_profile])
+                if snap_closest is None or error<snap_closest['error_m']:
+                    snap_closest=dict(time_s=d.time,error_m=error,relative_head_mm=(1000*rel).tolist(),button_n=snap_button_force)
+                if lateral<.005 and rel[2]>.004*args.snap_profile: snap_armed=True
+                seated=lateral<.001 and -.001*args.snap_profile<rel[2]<.003*args.snap_profile
+                if snap_armed and seated and snap_button_force>.01 and engaged is None:
+                    engaged=float(d.time)
+                if step>=release_step+500 and engaged is not None and seated and snap_button_force==0.:
+                    snap_hold_steps+=1
     if args.wuji_index:
         normal=0.
         for ci,c in enumerate(d.contact):
-            if flex_id in c.flex and any(g>=0 and m.body(m.geom_bodyid[g]).name.startswith('g1_b/wuji_right/') for g in c.geom):
+            if not cloth_ids.isdisjoint(c.flex) and any(g>=0 and m.body(m.geom_bodyid[g]).name.startswith('g1_b/wuji_right/') for g in c.geom):
                 if args.track_tab or args.repress:
-                    tab=d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1][clasp_row]
+                    tab=read_rows(d)[clasp_row]
                     segment=tab[1]-tab[0]
                     closest=tab[0]+segment*np.clip((c.pos-tab[0])@segment/max(segment@segment,1.e-12),0,1)
                     if np.linalg.norm(c.pos-closest)>.006:
@@ -370,7 +543,7 @@ for step in range(release_step+5500 if args.withdraw else release_step+1000 if a
         if args.guided_pad:
             if step == press_start:
                 pad_pos=np.array([tail[0]-.045,tail[1],0.])
-            rows=d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1]
+            rows=read_rows(d)
             anchor=rows[0].mean(axis=0)
             delta=rows[clasp_row].mean(axis=0)-anchor
             if engaged is None and step<2200:
@@ -383,27 +556,27 @@ for step in range(release_step+5500 if args.withdraw else release_step+1000 if a
             d.mocap_pos[pad_mocap]=pad_pos
         pad_force=0.
         for ci,c in enumerate(d.contact):
-            if pad_id in c.geom and flex_id in c.flex:
+            if pad_id in c.geom and not cloth_ids.isdisjoint(c.flex):
                 wrench=np.zeros(6)
                 mujoco.mj_contactForce(m,d,ci,wrench)
                 pad_force+=max(0.,wrench[0])
         peak_press_n=max(peak_press_n,pad_force)
         press_contact_samples+=int(pad_force>.01)
     if args.withdraw and step>=release_step+500:
-        loop=d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1][:clasp_row+1].mean(axis=1)
+        loop=read_rows(d)[:clasp_row+1].mean(axis=1)
         delta=loop[:,:2]-center
         hold_gap=max(hold_gap,float(np.max(np.abs(np.linalg.norm(delta,axis=1)-.048))))
         theta=np.unwrap(np.arctan2(delta[:,1],delta[:,0]))
         hold_winding_error=max(hold_winding_error,abs((theta[-1]-theta[0])/(2*np.pi)-1))
     if (step+1)%250 == 0:
-        line = d.flexvert_xpos[fabric].reshape(-1,2,3).mean(axis=1)[::-1]
+        line = read_rows(d).mean(axis=1)
         delta = line[:,:2]-center
         radii = np.linalg.norm(delta,axis=1)
         off = np.flatnonzero((radii > .053)|(radii < .045)|(abs(line[:,2])>.04))
         count = int(off[0]) if len(off) else len(line)
         theta = np.unwrap(np.arctan2(delta[:count,1],delta[:count,0]))
         turns = float((theta[-1]-theta[0])/(2*np.pi)) if count>1 else 0.
-        cloth = d.flexvert_xpos[fabric].reshape(-1,2,3)[::-1]
+        cloth = read_rows(d)
         seam_distances = np.linalg.norm(cloth[48:]-cloth[0],axis=2).max(axis=1)
         loop_angle = np.unwrap(np.arctan2(delta[:clasp_row+1,1],delta[:clasp_row+1,0]))
         samples.append(dict(time_s=float(d.time), contiguous_turns=turns, contiguous_rows=count,
@@ -423,6 +596,20 @@ report=dict(scope='World-frame cloth, prescribed circular handle motion, mandrel
             samples=samples,warnings=d.warning.number.tolist())
 suffix = ('_gravity' if args.gravity else '') + ('_release' if args.release_tail else '') + ('_overlap' if args.overlap else '')
 suffix += '_clasp' if args.clasp else ''
+if args.snap:
+    suffix+='_snap'
+    if args.backing_window: suffix+='_window'
+    if args.snap_profile!=1: suffix+=f'_thin{args.snap_profile:g}'
+    if args.band_prestrain: suffix+=f'_strain{args.band_prestrain:g}'
+    if args.landing_guide:
+        suffix+=f'_landing{args.landing_guide}'
+        report["landing_guide_trace"]=landing_trace
+    if args.snap_feed:
+        suffix+=f'_feed{args.snap_feed}'
+        report.update(snap_feed_final_height_mm=1000*snap_height_trim,snap_feed_final_angle_rad=snap_phase_trim)
+    report.update(physical_snap_pressed_s=engaged,closest_snap_after_wrap=snap_closest,
+                  snap_peak_button_force_n=snap_peak_force,snap_seated_unpressed_samples_during_hold=snap_hold_steps,
+                  ideal_clasp_engaged_s=None,ideal_seam_constraints_active=d.eq_active[4:6].tolist())
 suffix += f'_row{clasp_row}_fit' if args.clasp else ''
 suffix += '_firm' if args.firm_strip else ''
 suffix += '_precut' if args.precut else ''
@@ -449,6 +636,11 @@ if args.wuji_index:
                 suffix += f'_intercept{args.intercept_mm:g}'
             if args.stage_edge:
                 suffix += '_edgestage'
+            if args.predict_feed:
+                suffix += '_predict'
+                if args.predict_pad:
+                    suffix += '_pad'
+                report['feed_forecast']=feed_trace
             report['second_press_trigger_s']=None if second_press is None else second_press*.001
         report['closest_overlap']=closest_info
     if args.hold_at_overlap:
