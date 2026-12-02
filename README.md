@@ -2,6 +2,10 @@
 
 ### 敷料和卷轴的移动夹持
 
+在半径 90 mm、4 秒一圈的腕部复测中，预先夹住的敷料与刚性卷轴分别连续对夹 5 秒（含停留），最大位置误差分别为 2.17 mm 和 1.76 mm。双 G1 全身仿真另外测试了实际自由转轴的递送。在一条采用预测夹持的轨迹中，两件物体同时脱离外部支撑后连续夹稳 1.793 秒，带载覆盖伤处的时间为 0 秒。
+
+把注册后的卷轴握姿装回双机绕行场景，在原轨迹上逐帧检查手腕、引导手和碰撞后，连续通过 726 帧，对应 0.755 圈。此项为运动学检查。完整动作仍需在一次动力学仿真中验证按压、绕带、扣合和释放。[绕行检查与夹持复测摘要](media/bandage_v0/moving_grip_integration_summary.json)
+
 右手改为用拇指和食指夹敷料的两个宽面。左手卷轴试验采用与圆柄质量相同的扁柄原型，截面为 16 × 36 mm。在两项独立的 MuJoCo 测试中，腕部各平移 75 mm，两件自由物体分别保持双指对夹 2.50 秒。敷料和卷轴的最大位置误差分别为 2.21 mm 和 4.37 mm。测试从已经夹住物体的姿态开始。[移动腕部测试记录](media/bandage_v0/moving_wrist_opposed_grip_face_dynamic_flat.json)
 
 将同一个敷料指令用于独立的 350 mm 平移，最大误差为 3.11 mm。双 G1 全身测试另行测量支撑、指腹载荷和伤处距离。假人原标记的中心在前臂内部，因此本轮把标记所在截面的上表面选作伤处，并将该点固定在前臂坐标系。完整验收仍要求同次执行中的贴敷、绕圈、扣紧和松手保持。[350 mm 复测](media/bandage_v0/moving_wrist_opposed_grip_travel350_face_dynamic_transfer.json) · [双 G1 表面距离记录](media/bandage_v0/dressing_wound_free_delivery_pickup_elbow_park35_wbc_tactile_centergrip_face_blend_stance400_carrier.json)
