@@ -104,6 +104,8 @@ p.add_argument('--pad-orientation-after-s',type=float,default=None)
 p.add_argument('--pad-orientation-use-start',action='store_true',
                help='Hold checkpoint pad orientation instead of the orientation at activation')
 p.add_argument('--wrist-x-shift-m',type=float,default=0.)
+p.add_argument('--wound-approach-mm',type=float,default=None,
+               help='After the 3.5 s pickup, continue the existing WBC and smoothly translate toward the wound over one second')
 p.add_argument('--max-pad-lateral-shift-m',type=float,default=None,
                help='Diagnostic stop threshold; reports still retain measured lateral drift')
 p.add_argument('--pad-lateral-feedback-gain',type=float,default=0.,
@@ -388,6 +390,13 @@ for step in range(round(args.duration_s*50)):
     correction=J.T@np.linalg.solve(J@J.T+1e-4*np.eye(3),
                                    np.array([args.wrist_x_shift_m*motion_u,0.,planned]))
     wbc.qref[arm_qa]+=np.clip(correction,-.12,.12)
+    if args.wound_approach_mm is not None and t>=3.5:
+        if step==175:
+            toward_wound=data.geom('wound_target_visual').xpos-data.xpos[pad]
+            toward_wound=toward_wound/np.linalg.norm(toward_wound)
+        u=min(1.,t-3.5)
+        displacement=.001*args.wound_approach_mm*u*u*(3.-2.*u)*toward_wound
+        wbc.qref[arm_qa]+=J.T@np.linalg.solve(J@J.T+1.e-4*np.eye(3),displacement)
     if any(args.pickup_arm_offsets_rad):
         arm_blend=np.clip((t-args.pickup_wrist_rotate_start_s)/.6,0.,1.)
         wbc.qref[arm_qa]+=arm_blend*np.asarray(args.pickup_arm_offsets_rad)
@@ -762,6 +771,9 @@ if args.support_palm_position_weight_late is not None:stem+=f'_palmweight{args.s
 if args.elbow_hold_weight!=1.:stem+=f'_elbowweight{args.elbow_hold_weight:g}'
 if args.support_force_goal_late_n is not None:stem+=f'_supportforce{args.support_force_goal_late_n:g}_at{args.support_force_goal_late_start_s:g}'
 if args.tag:stem+=f'_tag{args.tag}'
+if args.wound_approach_mm is not None:
+    report['wound_approach_mm']=args.wound_approach_mm
+    stem+=f'_wound{args.wound_approach_mm:g}'
 stem+=f'_from{args.start_state_token}'
 if args.start_state_token=='947858479e10':stem+=f'_bmin{args.b_hold_min_force_n:g}_bgoal{args.b_hold_force_goal_n:g}'
 if len(str(OUT/f'{stem}.json'))>240:
