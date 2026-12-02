@@ -73,6 +73,11 @@ def screen(model,seed,base_offset=0.,repair_endpoint=False,refine_plan=None):
     candidates=[]
     shortlist={(c["radial_angle_deg"],c["normal_sign"],c["twist_deg"]) for c in (refine_plan or {}).get("candidates",[])
                if any(t.get("interpolated_samples") for t in c.get("lift_transfer_lower",[]))}
+    repair_from_failed=bool(refine_plan and not shortlist)
+    if repair_from_failed:
+        near=sorted((c for c in refine_plan["candidates"] if c["placement_error_mm"]<5),
+                    key=lambda c:c["unintended_penetration_mm"])[:12]
+        shortlist={(c["radial_angle_deg"],c["normal_sign"],c["twist_deg"]) for c in near}
     subdivisions=32 if refine_plan else 12
     for angle in ((0,15,-15,30,-30,45,-45,60,-60,90,-90) if repair_endpoint else (0,45,-45,90,-90)):
         az=np.deg2rad(angle)
@@ -147,7 +152,7 @@ def screen(model,seed,base_offset=0.,repair_endpoint=False,refine_plan=None):
                 d.qpos[q]=fit.x
                 mujoco.mj_kinematics(model,d)
                 apply_pad()
-                if repair_endpoint and not keep and np.linalg.norm(d.geom_xpos[pad]-target)<.015 and collision()[0]<30.:
+                if repair_endpoint and not keep and np.linalg.norm(d.geom_xpos[pad]-target)<.015 and (repair_from_failed or collision()[0]<30.):
                     fit=correct(fit)
                 error=1000*np.linalg.norm(d.geom_xpos[pad]-target)
                 drift=1000*np.linalg.norm(d.xpos[support]-support_pos)

@@ -24,11 +24,16 @@ class JointWBC:
   self.dressing_up_force_goal_n=None
   self.dressing_lateral_force_target_n=None
   self.tip_position_targets={}
+  self.tip_reference_body_ids = {}
+  self.palm_world_position_targets={}
   self.tip_position_weight=1000.
   self.spool_contact_normal_goal_n=None
   self.tail_proxy_digit_normal_goal_n=None
   self.flex_tip_normal_goal_n=None
+  self.hem_contact_normal_goal_n=None
   self.flex_measured_force_prior_weight=0.
+  self.hand_acceleration_cap_rad_s2=200.
+  self.max_qp_constraint_violation=2e-5
   self.b_spool_contact_force_cap_n=None
   self.b_handle_lift_force_goal_n=None
   self.b_handle_lift_min_n=None
@@ -160,6 +165,11 @@ class JointWBC:
     if actuator in self.hard_hand_indices:continue
     requested=requested_hand_tau[int(np.flatnonzero(self.hand_indices==actuator)[0])];lo[actuator]=max(lo[actuator],requested-.03);hi[actuator]=min(hi[actuator],requested+.03)
   acc_lo=np.full(m.nv,-200.);acc_hi=np.full(m.nv,200.)
+  if not np.isfinite(self.hand_acceleration_cap_rad_s2) or self.hand_acceleration_cap_rad_s2<200.:
+   raise ValueError('Hand acceleration cap must be finite and at least 200 rad/s²')
+  hand_dofs=self.act_vadr[self.hand_indices]
+  acc_lo[hand_dofs]=-self.hand_acceleration_cap_rad_s2
+  acc_hi[hand_dofs]=self.hand_acceleration_cap_rad_s2
   actuated_joints=set(map(int,m.actuator_trnid[:,0]))
   for joint in range(m.njnt):
    name=m.joint(joint).name
@@ -170,7 +180,7 @@ class JointWBC:
    if not m.jnt_limited[joint] or m.jnt_type[joint]!=mujoco.mjtJoint.mjJNT_HINGE:continue
    if joint not in m.actuator_trnid[:,0]:continue
    adr=int(m.jnt_dofadr[joint]);q=float(d.qpos[m.jnt_qposadr[joint]]);v=float(d.qvel[adr]);low,high=m.jnt_range[joint];low+=.02;high-=.02
-   acc_lo[adr]=max(-200.,-20*v-100*(q-low));acc_hi[adr]=min(200.,-20*v+100*(high-q))
+   acc_lo[adr]=max(acc_lo[adr],-20*v-100*(q-low));acc_hi[adr]=min(acc_hi[adr],-20*v+100*(high-q))
   goals=np.zeros(3*nc);forceweight=np.zeros(3*nc)
   spool_up_coeff=np.zeros(3*nc)
   dressing_up_coeff=np.zeros(3*nc)
@@ -261,6 +271,18 @@ class JointWBC:
     for k in entries:
      goals[k*3]=self.flex_tip_normal_goal_n/len(entries)
      forceweight[k*3]=5.
+  if self.hem_contact_normal_goal_n is not None:
+   if not np.isfinite(self.hem_contact_normal_goal_n) or self.hem_contact_normal_goal_n<0:
+    raise ValueError('Hem contact normal force goal must be finite and nonnegative')
+   for digit in ('thumb','index'):
+    entries=[]
+    for k,(ga,gb) in enumerate(ids):
+     if 'bandage_reinforced_hem_grasp' not in (m.geom(ga).name,m.geom(gb).name):continue
+     names=(m.body(m.geom_bodyid[ga]).name,m.body(m.geom_bodyid[gb]).name)
+     if any(name.startswith(f'g1_b/wuji_right/r_{digit}_') for name in names):entries.append(k)
+    for k in entries:
+     goals[k*3]=self.hem_contact_normal_goal_n/len(entries)
+     forceweight[k*3]=5.
   if self.b_handle_lift_force_goal_n is not None:
    if not np.isfinite(self.b_handle_lift_force_goal_n) or self.b_handle_lift_force_goal_n<0:
     raise ValueError('B handle lift force goal must be finite and nonnegative')
@@ -308,7 +330,9 @@ class JointWBC:
   for bid in self.palm_ids:
    jp=np.zeros((3,m.nv));jr=np.zeros_like(jp);jdp=np.zeros_like(jp);jdr=np.zeros_like(jp);mujoco.mj_jacBody(m,d,jp,jr,bid);mujoco.mj_jacDot(m,d,jdp,jdr,d.xpos[bid],bid)
    rp=np.zeros_like(jp);rr=np.zeros_like(jp);rdp=np.zeros_like(jp);rdr=np.zeros_like(jp);mujoco.mj_jacBody(m,ref,rp,rr,bid);mujoco.mj_jacDot(m,ref,rdp,rdr,ref.xpos[bid],bid)
-   Jtask=np.vstack((jp,jr));Jref=np.vstack((rp,rr));Jdot=np.vstack((jdp,jdr));Jrefdot=np.vstack((rdp,rdr));R=d.xmat[bid].reshape(3,3);Rref=ref.xmat[bid].reshape(3,3);orientation=.5*sum((np.cross(R[:,k],Rref[:,k]) for k in range(3)),start=np.zeros(3));error_task=np.r_[ref.xpos[bid]-d.xpos[bid],orientation]
+   Jtask=np.vstack((jp,jr));Jref=np.vstack((rp,rr));Jdot=np.vstack((jdp,jdr));Jrefdot=np.vstack((rdp,rdr));R=d.xmat[bid].reshape(3,3);Rref=ref.xmat[bid].reshape(3,3);orientation=.5*sum((np.cross(R[:,k],Rref[:,k]) for k in range(3)),start=np.zeros(3));target_position=np.asarray(self.palm_world_position_targets.get(m.body(bid).name,ref.xpos[bid]),dtype=float)
+   if target_position.shape!=(3,) or not np.all(np.isfinite(target_position)):raise ValueError('Palm target must be a finite 3D point')
+   error_task=np.r_[target_position-d.xpos[bid],orientation]
    taskJs.append(Jtask);taskTargets.append(80*error_task+18*(Jref@self.vref-Jtask@d.qvel)+Jref@self.aref+Jrefdot@self.vref-Jdot@d.qvel)
   for name in tip_names:
    bid=m.body(name).id
@@ -318,6 +342,14 @@ class JointWBC:
    jp=np.zeros((3,m.nv));jr=np.zeros_like(jp);jdp=np.zeros_like(jp);jdr=np.zeros_like(jp)
    mujoco.mj_jacBody(m,d,jp,jr,bid)
    mujoco.mj_jacDot(m,d,jdp,jdr,d.xpos[bid],bid)
+   if name in self.tip_reference_body_ids:
+    reference_body = self.tip_reference_body_ids[name]
+    reference_jac = np.zeros_like(jp)
+    reference_jac_dot = np.zeros_like(jp)
+    mujoco.mj_jac(m, d, reference_jac, None, desired_tip, reference_body)
+    mujoco.mj_jacDot(m, d, reference_jac_dot, None, desired_tip, reference_body)
+    jp -= reference_jac
+    jdp -= reference_jac_dot
    taskJs.append(jp)
    taskTargets.append(80*(desired_tip-d.xpos[bid])-18*(jp@d.qvel)-jdp@d.qvel)
   taskJ=np.concatenate(taskJs);tasktarget=np.concatenate(taskTargets)
@@ -346,6 +378,7 @@ class JointWBC:
    except cp.error.SolverError:fallback=True;clarabel_solve()
   else:clarabel_solve()
   def valid_solution():
+   self.last_qp_constraint_violation=float('inf')
    if (not direct_success and problem.status not in ('optimal','optimal_inaccurate')) or tau.value is None or a.value is None or f.value is None:return False,float('inf')
    residual=float(np.max(np.abs(M@a.value+h-self.B@tau.value-J.T@f.value)));force=f.value.reshape(-1,3);viol=max(0.,float(np.max(lo-tau.value)),float(np.max(tau.value-hi)),float(np.max(-force[:,0])),float(np.max(np.abs(force[:,1:]).sum(axis=1)-mus*force[:,0])),float(np.max(force[:,0]-1000.)),float(np.max(acc_lo-a.value)),float(np.max(a.value-acc_hi)))
    if any(forearm_flags):viol=max(viol,float(sum(force[c,0] for c,flag in enumerate(forearm_flags) if flag)-P['forearm_cap'].value))
@@ -354,7 +387,7 @@ class JointWBC:
    if self.dressing_lift_min_n is not None:viol=max(viol,float(P['dressing_up_min'].value-dressing_up_coeff@f.value))
    if self.b_handle_lateral_force_target_n is not None:viol=max(viol,float(np.max(np.abs(spool_lateral_coeff@f.value-P['b_spool_lateral_target'].value))-.1))
    self.last_qp_constraint_violation=viol
-   return residual<=1e-4 and viol<=2e-5,residual
+   return residual<=1e-4 and viol<=self.max_qp_constraint_violation,residual
   valid,residual=valid_solution()
   if not valid and self.backend in ('OSQP','DIRECT'):fallback=True;direct_success=False;clarabel_solve();valid,residual=valid_solution()
   if not valid:raise RuntimeError('WBC invalid '+str(problem.status)+' residual '+str(residual)+' constraint violation '+str(self.last_qp_constraint_violation))
@@ -363,11 +396,16 @@ class JointWBC:
   self.hand_tau_correction[:]=0.
   if self.hand_position_mode:
    for actuator in fixed_hand:self.hand_tau_correction[actuator]=tau.value[actuator]-requested_hand_tau[int(np.flatnonzero(self.hand_indices==actuator)[0])]
-  self.last_tau=tau.value.copy();self.last_pad_force_targets={}
+  self.last_tau=tau.value.copy();self.last_pad_force_targets={};self.last_flex_tip_predicted_force_n={}
   self.last_predicted_acceleration=a.value.copy()
   self.last_predicted_contact_generalized_force=J.T@f.value
   self.last_predicted_dressing_up_force_n=float(dressing_up_coeff@f.value)
   for k,(ga,gb) in enumerate(ids):
+   if any(flex_id>=0 for flex_id in d.contact[self.contact_indices[k]].flex):
+    for geom in (ga,gb):
+     name=m.body(m.geom_bodyid[geom]).name
+     if name.endswith('_tip_sensor_frame'):
+      self.last_flex_tip_predicted_force_n[name]=self.last_flex_tip_predicted_force_n.get(name,0.)+max(0.,float(f.value[k*3]))
    if not any(m.body(m.geom_bodyid[g]).name.startswith('shared_joystick') for g in (ga,gb)):continue
    for geom in (ga,gb):
     name=m.body(m.geom_bodyid[geom]).name

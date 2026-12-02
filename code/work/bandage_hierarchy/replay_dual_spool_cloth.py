@@ -140,6 +140,17 @@ parser.add_argument("--probe-dressing-delivery",type=Path,help="Drive a screened
 parser.add_argument("--pickup-delivery-seed",action="store_true",help="Start the placement subtask from the verified lifted-dressing checkpoint for robot A and the dressing")
 parser.add_argument("--pickup-elbow",action="store_true",help="Also restore the supported forearm angle and velocity from the lifted-dressing checkpoint")
 parser.add_argument("--wbc-delivery",action="store_true",help="Run joint inverse-dynamics WBC for force-gated delivery from the verified pickup")
+parser.add_argument("--wrist-grip-bank",type=Path,help="Try a qualified centered dressing reference in joint WBC")
+parser.add_argument("--blend-grip-torque",action="store_true",help="Let WBC adjust the qualified grasp torque within its normal correction range")
+parser.add_argument("--stance-weight",type=float,choices=(20.,100.,400.),help="Add foot pose and leg posture tasks during grip transfer")
+parser.add_argument("--carrier-checkpoint",action="store_true",help="Start B and the free spool at the measured 20 mm handle pickup for a conditional delivery test")
+parser.add_argument("--carrier-load",type=float,choices=(.5,.85),help="Restore the carrier pickup references and require a fraction of the measured reel weight in the WBC")
+parser.add_argument("--flat-carrier",type=Path,help="Transfer a qualified flat spindle and B-left finger policy into the two-robot delivery test")
+parser.add_argument("--plain-dressing",action="store_true",help="Use the original pickup dressing without the optional protruding pull tab")
+parser.add_argument("--carrier-command-ramp",type=float,choices=(.025,.1,.25),help="Blend the receiving motor targets from measured joint position")
+parser.add_argument("--dedicated-hand-servos",action="store_true",help="Drive the two carrying hands with their qualified position policies while WBC tracks the arms")
+parser.add_argument("--patch-offset-mm",type=float,choices=(-20.,0.,20.),help="Steer the dressing over a fixed skin point, retaining part of its face for the pinch")
+parser.add_argument("--restore-grip-frame",action="store_true",help="Correct measured slip in the carrying wrist frame and pause feed outside tolerance")
 parser.add_argument("--dressing-tactile-feedback",action="store_true",help="Track the held dressing with measured finger forces during WBC delivery")
 parser.add_argument("--refine-delivery-path",type=Path,help="Subdivide previously screened placement paths and refine the transfer waypoint")
 parser.add_argument("--delivery-standoff-m",type=float,default=0.,help="Stage B and the held spool together farther from the wound during A's dressing placement")
@@ -415,8 +426,18 @@ if args.brace_handle:
             tracks[0,names.index(n)]=state.qpos[model.jnt_qposadr[j]]
     brace_error=float(1000*np.linalg.norm(tip.xpos-target))
 root = build(drum_turns=3)
+if args.plain_dressing:
+    if not args.wrist_grip_bank: parser.error("Plain dressing transfer needs the matching grasp bank")
+    dressing=root.find(".//body[@name='dressing_pad']")
+    dressing.remove(dressing.find("geom[@name='dressing_pull_tab']"))
 strip = root.find(".//flexcomp")
 spool = root.find(".//body[@name='bandage_spool']")
+if args.flat_carrier:
+    if not (args.carrier_checkpoint and args.wrist_grip_bank and args.probe_dressing_delivery):
+        parser.error("Flat spindle transfer requires a conditional two-robot pickup replay")
+    flat=spool.find("geom[@name='bandage_handle_prototype']")
+    flat.set("type","box")
+    flat.set("size",".008 .018 .040")
 if args.opposite_handle:
     if not np.isfinite(args.receiver_mass_g) or args.receiver_mass_g<=0: parser.error("Receiving handle mass must be positive")
     second=copy.deepcopy(spool.find("geom[@name='bandage_handle_prototype']"))
@@ -607,12 +628,55 @@ if args.probe_dressing_delivery:
     if plan.get("b_standoff_m",0.)!=args.delivery_standoff_m: parser.error("Mismatched B placement-stage layout")
     if args.wbc_delivery and not pickup_errors: parser.error("WBC delivery needs the verified pickup checkpoint")
     if args.dressing_tactile_feedback and not args.wbc_delivery: parser.error("Tactile delivery feedback requires WBC")
-    evidence=run(root,sim,data,plan,pickup_errors,args.wbc_delivery,args.dressing_tactile_feedback)
+    grip_trial=None
+    if args.wrist_grip_bank:
+        bank=json.loads(args.wrist_grip_bank.read_text())
+        if not args.wbc_delivery or not bank.get("dynamic_wrist") or bank.get("gravity_axis_in_wrist_frame") is not None:
+            parser.error("Grip transfer needs WBC and a nominal-gravity dynamic wrist qualification")
+        grip_trial=next((row for row in bank["dressing"] if row["controller"]=="rollout fit" and row["passed"]
+                         and (not row.get("grasp_fit") or row.get("initial_hand_q_rad"))),None)
+        if not grip_trial: parser.error("No qualified dressing grasp with a reconstructable initial configuration")
+        grip_trial=dict(grip_trial,blend_torque=args.blend_grip_torque,stance_weight=args.stance_weight,restore_frame=args.restore_grip_frame)
+        grip_trial["patch_offset_mm"]=args.patch_offset_mm
+        if args.carrier_checkpoint:
+            from check_dressing_delivery import restore_carrier
+            grip_trial["carrier_checkpoint"]=restore_carrier(OUT,sim,data)
+            grip_trial["carrier_load"]=args.carrier_load
+            if args.flat_carrier:
+                from check_dressing_delivery import configure_flat_grip
+                grip_trial["flat_carrier"]=configure_flat_grip(sim,data,json.loads(args.flat_carrier.read_text()))
+                grip_trial["flat_carrier"]["ramp_s"]=args.carrier_command_ramp
+                grip_trial["separate_hands"]=args.dedicated_hand_servos
+        elif args.carrier_load is not None: parser.error("Carrier load requires its pickup checkpoint")
+    elif args.blend_grip_torque: parser.error("Torque blending needs a qualified grasp reference")
+    evidence=run(root,sim,data,plan,pickup_errors,args.wbc_delivery,args.dressing_tactile_feedback,grip_trial)
     if args.wbc_delivery: seed_suffix+="_wbc"
     if args.dressing_tactile_feedback: seed_suffix+="_tactile"
+    if grip_trial: seed_suffix+="_centergrip"
+    if grip_trial and grip_trial.get("grasp_fit"): seed_suffix+="_face"
+    if args.blend_grip_torque: seed_suffix+="_blend"
+    if args.stance_weight: seed_suffix+=f"_stance{args.stance_weight:g}"
+    if args.carrier_checkpoint: seed_suffix+="_carrier"
+    if args.carrier_load is not None: seed_suffix+=f"_load{args.carrier_load:g}"
+    if args.flat_carrier: seed_suffix+="_flat"
+    if args.carrier_command_ramp: seed_suffix+=f"_ramp{1000*args.carrier_command_ramp:g}"
+    if args.plain_dressing: seed_suffix+="_plain"
+    if args.dedicated_hand_servos: seed_suffix+="_servos"
+    if args.patch_offset_mm is not None: seed_suffix+=f"_patch{args.patch_offset_mm:g}"
+    if args.restore_grip_frame: seed_suffix+="_restore"
     (OUT/f"dressing_wound_free_delivery{seed_suffix}.json").write_text(json.dumps(evidence,indent=2)+"\n")
     raise SystemExit(0)
 if args.screen_dressing_placement:
+    if args.wrist_grip_bank:
+        from check_dressing_delivery import apply_grip,restore_carrier
+        bank=json.loads(args.wrist_grip_bank.read_text())
+        chosen=next(row for row in bank["dressing"] if row["controller"]=="rollout fit" and row["passed"] and row.get("initial_hand_q_rad"))
+        apply_grip(data,chosen)
+        if args.carrier_checkpoint:
+            restore_carrier(OUT,sim,data)
+        mujoco.mj_forward(sim,data)
+        seed_suffix+="_facecarrier" if args.carrier_checkpoint else "_face"
+        if args.plain_dressing: seed_suffix+="_plain"
     if not args.support_feedback: parser.error("Dressing placement requires the grasped dressing seed")
     from screen_dressing_placement import screen
     mujoco.mj_forward(sim,data)
@@ -621,6 +685,8 @@ if args.screen_dressing_placement:
     if plan: seed_suffix+="_refined"
     placement["pickup_checkpoint"]=args.pickup_delivery_seed
     placement["checkpoint_elbow"]=args.pickup_elbow
+    if args.wrist_grip_bank: placement["reference_bank"]=args.wrist_grip_bank.name
+    if args.carrier_checkpoint: placement["carrier_checkpoint"]=True
     placement["b_standoff_m"]=args.delivery_standoff_m
     (OUT/f"dressing_wound_placement_screen_{args.dressing_base_shift:g}m{seed_suffix}.json").write_text(json.dumps(placement,indent=2)+"\n")
     raise SystemExit(0)
@@ -775,6 +841,8 @@ roles_longest=roles_streak=0.
 placed_longest=placed_streak=0.
 if args.verify_roles:
     audited_pad=sim.geom("dressing_pad_contact").id
+    from wound_surface import upper_skin_point,skin_in_pad
+    role_wound=upper_skin_point(sim,data)
     audited_skin=sim.geom("manikin_forearm").id
     initial_pad_to_skin_mm=1000*mujoco.mj_geomDistance(sim,data,audited_pad,audited_skin,1.,None)
 free_hold_gap=0.
@@ -1618,8 +1686,7 @@ for step in range(round((duration+transfer_duration)/dt)):
         if args.follow_dressing: previous_dressing_load+=min(1.,dt/.02)*(role_loads[1]-previous_dressing_load)
         roles_streak=roles_streak+dt if loaded else 0.
         roles_longest=max(roles_longest,roles_streak)
-        wound_local=data.geom_xmat[audited_pad].reshape(3,3).T@(data.geom("wound_target_visual").xpos-data.geom_xpos[audited_pad])
-        covers_wound=np.all(np.abs(wound_local[:2])<=sim.geom_size[audited_pad,:2])
+        _,_,covers_wound=skin_in_pad(sim,data,role_wound)
         placed_streak=placed_streak+dt if loaded and right_pad_load>.1 and pad_skin_load>.01 and covers_wound else 0.
         placed_longest=max(placed_longest,placed_streak)
     if opposition and prior_opposition:
