@@ -1,5 +1,11 @@
 # 双 G1 × Wuji 协作研究归档
 
+### 敷料和卷轴的移动夹持
+
+右手改为用拇指和食指夹敷料的两个宽面。左手卷轴试验采用与圆柄质量相同的扁柄原型，截面为 16 × 36 mm。在两项独立的 MuJoCo 测试中，腕部各平移 75 mm，两件自由物体分别保持双指对夹 2.50 秒。敷料和卷轴的最大位置误差分别为 2.21 mm 和 4.37 mm。测试从已经夹住物体的姿态开始。[移动腕部测试记录](media/bandage_v0/moving_wrist_opposed_grip_face_dynamic_flat.json)
+
+将同一个敷料指令用于独立的 350 mm 平移，最大误差为 3.11 mm。双 G1 全身测试另行测量支撑、指腹载荷和伤处距离。假人原标记的中心在前臂内部，因此本轮把标记所在截面的上表面选作伤处，并将该点固定在前臂坐标系。完整验收仍要求同次执行中的贴敷、绕圈、扣紧和松手保持。[350 mm 复测](media/bandage_v0/moving_wrist_opposed_grip_travel350_face_dynamic_transfer.json) · [双 G1 表面距离记录](media/bandage_v0/dressing_wound_free_delivery_pickup_elbow_park35_wbc_tactile_centergrip_face_blend_stance400_carrier.json)
+
 **完整包扎未通过。此前绕行回放缺少把敷料送到伤处的动作。** 在原来绕行 0.823 圈的回放起点，A 右手已接触敷料，但敷料表面离假人前臂仍有 577.17 mm。逐步复测要求敷料覆盖伤处、敷料与皮肤受力、A 两手分别托臂和托敷料、B 左手同时持卷移动；最长连续满足时间为 0 秒。[带伤处接触判据的回放](media/bandage_v0/dual_spool_integrated_cloth_replay_refsearch_patch_run_fd1cc2f0a20c.json)
 
 从此前通过 1 秒持物测试的拾取状态另行规划递送。在放置阶段，将 B 和卷轴一起后移 35 mm。7 条抬起、横移、落下的运动学路径通过复核，每条插值检查 1024 个姿态，规划时假设敷料相对手掌固定。解除该假设后，50 Hz 全身逆动力学控制器在 0.099 秒满足了连续 0.1 秒的双指接触门槛并开始递送，到 0.18 秒失去敷料接触。200 Hz 指端反馈试验也未完成递送。两次均未把敷料按到前臂；工位过渡、材料特性及实机表现尚未验证。[递送路径](media/bandage_v0/dressing_wound_placement_screen_0m_pickup_park35_refined.json) · [全身控制记录](media/bandage_v0/dressing_wound_free_delivery_pickup_park35_wbc.json) · [指端反馈记录](media/bandage_v0/dressing_wound_free_delivery_pickup_park35_wbc_tactile.json)

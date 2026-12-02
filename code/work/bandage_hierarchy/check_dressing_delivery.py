@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 
 import mujoco
 import numpy as np
+from scipy.spatial.transform import Rotation
 from wound_surface import upper_skin_point,skin_in_pad
 
 
@@ -157,6 +158,11 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
     handle=m.geom("bandage_handle_prototype").id
     reel_index=mujoco.mj_name2id(m,mujoco.mjtObj.mjOBJ_JOINT,"bandage_spool_free")
     reel=m.jnt_qposadr[reel_index] if reel_index>=0 else None
+    carrier_wrist=m.body("g1_b/wuji_left/l_wrist").id
+    reel_body=m.body("bandage_spool").id
+    reel_bodies={reel_body,m.body("payout_drum").id}
+    carrier_local=d.xmat[carrier_wrist].reshape(3,3).T@(d.xpos[reel_body]-d.xpos[carrier_wrist])
+    carrier_start=d.xpos[carrier_wrist].copy()
     wrist=m.body("g1_a/wuji_right/r_wrist").id
     center_local=d.xmat[wrist].reshape(3,3).T@(d.geom_xpos[pad]-d.xpos[wrist])
     acts=[a for a in range(m.nu) if m.actuator(a).name.startswith("g1_a/wuji_right/")]
@@ -261,6 +267,7 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
         min_gap=np.inf
         held=longest=0.
         wound_hold=longest_wound_hold=0.
+        both_hold=longest_both_hold=0.
         max_slip=0.
         last_on_wound=False
         stable_start=0.
@@ -320,6 +327,10 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                         blend=1. if grip_trial.get("blend_torque") else min(1.,t/.15)
                         wbc.hand_commands[acts]=(1-blend)*initial[fq]+blend*np.asarray(grip_trial["fitted_reference"])
                         flat=grip_trial.get("flat_carrier") or {}
+                        if grip_trial.get("raise_carrier_mm"):
+                            lift=np.clip((t-.15)/1.25,0.,1.)
+                            shift=.001*grip_trial["raise_carrier_mm"]*lift*lift*(3.-2.*lift)
+                            wbc.palm_world_position_targets[m.body(carrier_wrist).name]=carrier_start+np.r_[0.,0.,shift]
                         if flat.get("ramp_s"):
                             ramp=min(1.,t/flat["ramp_s"])
                             wbc.hand_commands[bacts]=(1-ramp)*initial[wbc.act_qadr[bacts]]+ramp*np.array(flat["command"])
@@ -342,6 +353,14 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                             patch=d.geom_xpos[arm]+d.geom_xmat[arm].reshape(3,3)@skin_point
                             margin=.065*np.clip((.95-phase)/.24,0.,1.)
                             padR=d.geom_xmat[pad].reshape(3,3)
+                            if grip_trial.get("surface_align"):
+                                desired_normal=normal if normal@padR[:,2]>0 else -normal
+                                cross=np.cross(padR[:,2],desired_normal)
+                                angle=np.arctan2(np.linalg.norm(cross),padR[:,2]@desired_normal)
+                                fraction=np.clip((phase-.55)/.25,0.,1.)
+                                corr=Rotation.from_rotvec(cross/max(1.e-8,np.linalg.norm(cross))*min(angle,.5)*fraction)
+                                wbc.palm_world_rotation_targets[m.body(wrist).name]=corr.as_matrix()@d.xmat[wrist].reshape(3,3)
+                                wbc.palm_rotation_weights[1]=80.
                             desired=patch+normal*(margin+m.geom_size[pad,2])-padR[:,0]*grip_trial["patch_offset_mm"]*.001
                             nominal=target_fk.xpos[wrist]+R@center_local
                             blend=np.clip((phase-.55)/.35,0.,1.)
@@ -392,10 +411,21 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
             max_slip=max(max_slip,slip)
             pad_load=skin_load=0.
             support_load=0.
+            reel_external_n=0.
             reel_digits=np.zeros(2)
             reel_normals=np.zeros((2,3))
             digit_load=np.zeros(2)
+            dressing_normals=np.zeros((2,3))
+            dressing_external_n=0.
             for ci,c in enumerate(d.contact):
+                if grip_trial and min(c.geom)>=0:
+                    b1,b2=m.geom_bodyid[c.geom]
+                    if (b1 in reel_bodies)!=(b2 in reel_bodies):
+                        other=b2 if b1 in reel_bodies else b1
+                        if not m.body(other).name.startswith("g1_b/wuji_left/"):
+                            wrench=np.zeros(6)
+                            mujoco.mj_contactForce(m,d,ci,wrench)
+                            reel_external_n+=wrench[0]
                 if grip_trial and (arm in c.geom or handle in c.geom):
                     contact_force=np.zeros(6)
                     mujoco.mj_contactForce(m,d,ci,contact_force)
@@ -411,11 +441,14 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                 wrench=np.zeros(6)
                 mujoco.mj_contactForce(m,d,ci,wrench)
                 if hand_geoms.intersection(c.geom): pad_load+=max(0.,wrench[0])
+                else: dressing_external_n+=max(0.,wrench[0])
                 for g in c.geom:
                     if g not in hand_geoms: continue
                     name=m.body(m.geom_bodyid[g]).name
                     for j,digit in enumerate(digit_names[:2]):
-                        if "/r_"+digit+"_" in name: digit_load[j]+=max(0.,wrench[0])
+                        if "/r_"+digit+"_" in name:
+                            digit_load[j]+=max(0.,wrench[0])
+                            dressing_normals[j]+=wrench[0]*c.frame[:3]*(1 if c.geom1 in (pad,tab) else -1)
                 if pad in c.geom and arm in c.geom: skin_load+=max(0.,wrench[0])
             to_wound,wound_separation,last_on_wound=skin_in_pad(m,d,skin_point)
             loaded=(phase==1 and last_on_wound and slip<5. and abs(surface_gap)<1. and pad_load>.05 and skin_load>.01)
@@ -424,6 +457,11 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                            and min(digit_load)>.05 and support_load>.1)
             wound_hold=wound_hold+dt if wound_contact else 0.
             longest_wound_hold=max(longest_wound_hold,wound_hold)
+            spool_slip=1000*np.linalg.norm(d.xpos[reel_body]-d.xpos[carrier_wrist]-d.xmat[carrier_wrist].reshape(3,3)@carrier_local)
+            opposed=bool(min(reel_digits)>.05 and reel_normals[0]@reel_normals[1]<-.5*np.prod(np.linalg.norm(reel_normals,axis=1)))
+            opposed_pad=bool(min(digit_load)>.05 and dressing_normals[0]@dressing_normals[1]<-.5*np.prod(np.linalg.norm(dressing_normals,axis=1)))
+            both_hold=both_hold+dt if opposed_pad and dressing_external_n<.01 and slip<5. and support_load>.1 and opposed and spool_slip<5. and reel_external_n<.01 else 0.
+            longest_both_hold=max(longest_both_hold,both_hold)
             held=held+dt if loaded else 0.
             longest=max(longest,held)
             if use_wbc and motion_start is None:
@@ -435,7 +473,9 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                                                                     supporting_hand_n=support_load,carrier_digit_n=reel_digits.tolist(),
                                                                     covers_wound=last_on_wound,wound_in_pad_mm=(1000*to_wound).tolist(),
                                                                     marked_skin_to_pad_mm=1000*wound_separation,
-                                                                    carrier_opposed=bool(min(reel_digits)>.05 and reel_normals[0]@reel_normals[1]<-.5*np.prod(np.linalg.norm(reel_normals,axis=1))),
+                                                                    carrier_opposed=opposed,spool_slip_mm=spool_slip,reel_external_n=reel_external_n,
+                                                                    dressing_opposed=opposed_pad,dressing_external_n=dressing_external_n,
+                                                                    reel_height_change_mm=(1000*(d.qpos[reel+2]-initial[reel+2]) if reel is not None else None),
                                                                     thumb_n=digit_load[0],index_n=digit_load[1]))
             if slip>40 or any(d.warning.number): break
         failure_state=None
@@ -454,6 +494,7 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                               forearm_hinge_rad=float(d.joint("training_elbow_hinge").qpos[0]))
         trials.append(dict(mode=mode,pinch_mm=pinch_mm,end_s=t,last_phase=phase,min_forearm_gap_mm=min_gap,
                            longest_loaded_wound_coverage_s=longest_wound_hold,
+                           longest_both_objects_held_with_support_s=longest_both_hold,
                            failure_state=failure_state,
                            motion_start_s=motion_start,solver_failure=failure,solver_retries=retries,regrasp_steps=regrasp_steps,
                            wound_projected_inside_pad_at_end=last_on_wound,

@@ -7,12 +7,13 @@ import numpy as np
 import mujoco as mj
 from mujoco import rollout
 from scipy.optimize import least_squares, lsq_linear
+from scipy.spatial.transform import Rotation
 
 OUT = Path(__file__).resolve().parents[2] / 'outputs/wuji_multiagent/bandage_v0'
 XML = OUT / 'joint_spool_grasp_static_z0p78_axisx_root0p55_rooty0p1_rootyawm30p0_spoolz0p702_handle_variant.xml'
 
 
-def bench(kind, gravity_axis=None,center_grasp=False,travel_mm=75.,face_pinch=False,dynamic_wrist=False,bank=None,refine=False,collar_mm=None,hanging_reel=False,flat_handle=False):
+def bench(kind, gravity_axis=None,center_grasp=False,travel_mm=75.,face_pinch=False,dynamic_wrist=False,bank=None,refine=False,collar_mm=None,hanging_reel=False,flat_handle=False,orbit=False,pair_feedback=False,tripod=False):
     dressing = kind == 'dressing'
     manifest = 'joint_dressing_pickup_sustained_one_second_demo_manifest.json' if dressing else 'joint_handle_pickup_20mm_joint_pass_manifest.json'
     record = json.loads((OUT / manifest).read_text())
@@ -71,6 +72,14 @@ def bench(kind, gravity_axis=None,center_grasp=False,travel_mm=75.,face_pinch=Fa
             site=digit+'_'+part+'_touch'
             ET.SubElement(body,'site',name=site,size='.06')
             ET.SubElement(sensors,'touch',site=site)
+    if pair_feedback:
+        for digit in ('thumb','index_finger'):
+            for part in ('middle','distal','tip_sensor_frame'):
+                body=hand.find(f".//body[@name='{prefix+digit}_{part}']")
+                surface=next(g for g in body.findall('geom') if g.get('contype','1')!='0')
+                if not surface.get('name'): surface.set('name',digit+'_'+part+'_contact_mesh')
+                ET.SubElement(sensors,'contact',geom1=('dressing_pad_contact' if dressing else 'bandage_handle_prototype'),
+                              geom2=surface.get('name'),data='force',reduce='netforce')
     m=mj.MjModel.from_xml_string(ET.tostring(root,encoding='unicode'))
     start=mj.MjData(m)
     for j in range(m.njnt):
@@ -90,8 +99,9 @@ def bench(kind, gravity_axis=None,center_grasp=False,travel_mm=75.,face_pinch=Fa
     shift_seed=np.zeros(3)
     grasp_fit=None
     if face_pinch:
+        grip_digits=('thumb','index_finger','middle_finger') if tripod and not dressing else ('thumb','index_finger')
         tips=[next(g for g in range(m.ngeom) if m.geom_contype[g] and
-                   m.body(m.geom_bodyid[g]).name==prefix+digit+'_tip_sensor_frame') for digit in ('thumb','index_finger')]
+                   m.body(m.geom_bodyid[g]).name==prefix+digit+'_tip_sensor_frame') for digit in grip_digits]
         tips_xyz=start.geom_xpos[tips].copy()
         z=tips_xyz[0]-tips_xyz[1]
         z/=np.linalg.norm(z)
@@ -108,9 +118,9 @@ def bench(kind, gravity_axis=None,center_grasp=False,travel_mm=75.,face_pinch=Fa
             R=np.column_stack((z,np.cross(shaft,z),shaft))
         initial=start.joint(obj+'_free').qpos.copy()
         seed_q=start.qpos[q].copy()
-        finger_ids=[i for i,j in enumerate(actuators) if any(k in m.joint(j).name for k in ('thumb_','index_finger_'))]
+        finger_ids=[i for i,j in enumerate(actuators) if any(k+'_' in m.joint(j).name for k in grip_digits)]
         inds=q[finger_ids]
-        mid=tips_xyz.mean(axis=0)
+        mid=tips_xyz[:2].mean(axis=0)
         jpos=start.joint(obj+'_free').qpos
         mj.mju_mat2Quat(jpos[3:],R.ravel())
         geom=m.geom('dressing_pad_contact' if dressing else 'bandage_handle_prototype').id
@@ -121,14 +131,15 @@ def bench(kind, gravity_axis=None,center_grasp=False,travel_mm=75.,face_pinch=Fa
             jpos[:3]=mid+params[-3:]
             mj.mj_forward(m,start)
             errs=[]
-            for sign,tip in zip((1,-1),tips):
+            for index,(sign,tip) in enumerate(zip((1,-1,-1),tips)):
                 points=np.zeros(6)
                 gap=mj.mj_geomDistance(m,start,geom,tip,.3,points)
                 local=R.T@(points[:3]-start.geom_xpos[geom])
                 if dressing:
                     errs.extend([3*(gap+.0003),.12*local[0],.12*local[1],local[2]-sign*m.geom_size[geom,2]])
                 else:
-                    errs.extend([3*(gap+.0003),.15*local[1],.12*local[2],local[0]-sign*m.geom_size[geom,0]])
+                    axial=-.016 if index==2 else (.010 if len(tips)==3 and index==1 else 0.)
+                    errs.extend([3*(gap+.0003),.15*local[1],.15*(local[2]-axial),local[0]-sign*m.geom_size[geom,0]])
             errs.extend(min(0,mj.mj_geomDistance(m,start,g,h,.01,None)+.0004) for g in other for h in obj_geoms)
             return np.r_[errs,.0008*(params[:-3]-seed_q[finger_ids]),.01*params[-3:]]
         bounds=m.jnt_range[actuators[finger_ids]].T
@@ -198,7 +209,8 @@ def bench(kind, gravity_axis=None,center_grasp=False,travel_mm=75.,face_pinch=Fa
     # Use inverse contact dynamics only to choose bounded finger references.
     equilibrium=mj.MjData(m)
     equilibrium.qpos[:]=start.qpos
-    digits=[i for i,j in enumerate(actuators) if any(k in m.joint(j).name for k in ('thumb_','index_finger_'))]
+    active_digits=('thumb_','index_finger_','middle_finger_') if tripod and not dressing else ('thumb_','index_finger_')
+    digits=[i for i,j in enumerate(actuators) if any(k in m.joint(j).name for k in active_digits)]
     dof=m.body(obj).dofadr[0]
     def residual(delta):
         equilibrium.qpos[q[digits]]=start.qpos[q[digits]]+delta
@@ -226,28 +238,48 @@ def bench(kind, gravity_axis=None,center_grasp=False,travel_mm=75.,face_pinch=Fa
     if bank is not None:
         tuned=np.array(next(row['fitted_reference'] for row in bank[kind] if row['controller']=='rollout fit'))
         schedule=((2500,.07),(2500,.035),(2500,.018)) if refine else ()
+        if refine and orbit: schedule=((3000,.09),(4500,.05),(6000,.03),(6000,.015))
         if refine:
             digits=[i for i,j in enumerate(actuators) if any(k in m.joint(j).name for k in ('thumb_','index_finger_','middle_finger_'))]
     for horizon,spread in schedule:
         u=np.clip((np.arange(horizon)*m.opt.timestep-.35)/1.5,0,1)
         xyz=.001*travel_mm*(u*u*(3-2*u))[:,None]*direction
+        mocap_xyz=start.mocap_pos[0]+xyz
+        mocap_quat=start.mocap_quat[0]
+        object_quat=start.xquat[item_id]
+        if orbit:
+            axis=orig.geom('manikin_forearm').xmat.reshape(3,3)[:,2]
+            radial=np.array([0.,0.,1.])-axis*axis[2]
+            radial*=.075/np.linalg.norm(radial)
+            u=np.clip((np.arange(horizon)*m.opt.timestep-.35)/5.,0,1)
+            turns=Rotation.from_rotvec((2*np.pi*u*u*(3-2*u))[:,None]*axis)
+            xyz=turns.apply(radial)-radial
+            mocap_xyz=start.mocap_pos[0]+xyz
+            if orbit!='fixed':
+                mocap_xyz=center+xyz+turns.apply(start.mocap_pos[0]-center)
+                mocap_quat=np.roll((turns*Rotation.from_quat(np.roll(start.mocap_quat[0],-1))).as_quat(),1,axis=1)
+                object_quat=np.roll((turns*Rotation.from_quat(np.roll(start.xquat[item_id],-1))).as_quat(),1,axis=1)
         for generation in range(12):
             population=np.tile(tuned,(32,1))
             population[1:,digits]+=rng.normal(0,spread,(31,len(digits)))
             population=np.clip(population,*m.actuator_ctrlrange.T)
             controls=np.empty((32,horizon,m.nu+7))
             controls[:,:,:m.nu]=population[:,None,:]
-            controls[:,:,m.nu:m.nu+3]=start.mocap_pos[0]+xyz
-            controls[:,:,m.nu+3:]=start.mocap_quat[0]
+            controls[:,:,m.nu:m.nu+3]=mocap_xyz
+            controls[:,:,m.nu+3:]=mocap_quat
             states,sensed=rollout.rollout(m,workers,state,controls,control_spec=control_spec,persistent_pool=True)
             dist=np.linalg.norm(states[:,:,adr:adr+3]-center-xyz,axis=2)
-            quat_dist=1-np.abs(states[:,:,adr+3:adr+7]@start.xquat[item_id])
-            load=np.minimum(sensed[:,:,:3].sum(axis=2),sensed[:,:,3:].sum(axis=2))
+            quat_dist=1-np.abs(np.sum(states[:,:,adr+3:adr+7]*object_quat,axis=2))
+            load=np.minimum(sensed[:,:,:3].sum(axis=2),sensed[:,:,3:6].sum(axis=2))
+            if pair_feedback:
+                net=sensed[:,:,6:].reshape(32,horizon,2,3,3).sum(axis=3)
+                load=np.linalg.norm(net,axis=-1).min(axis=-1)
             valid=(dist<.0045)&(quat_dist<.007)&(load>.05)
             cost=(np.mean(np.minimum(dist,.05)+.2*np.minimum(quat_dist,.1),axis=1)
                   -.07*np.mean(valid,axis=1)-.12*np.mean(np.logical_and.accumulate(valid[:,5:],axis=1),axis=1))
             tuned=population[np.argmin(cost)].copy()
-    for goal in ((-1.,-2.) if bank is not None else (.4,1.,2.,3.,5.,0.,-1.,-2.,-3.)):
+    methods_to_test=(-1.,-2.) if bank is not None else (.4,1.,2.,3.,5.,0.,-1.,-2.,-3.)
+    for goal in methods_to_test:
         d=mj.MjData(m)
         d.qpos[:]=start.qpos
         d.qvel[:]=start.qvel
@@ -263,11 +295,24 @@ def bench(kind, gravity_axis=None,center_grasp=False,travel_mm=75.,face_pinch=Fa
         forecast_rng=np.random.default_rng(820)
         first_loss=None
         best_interval=None
-        while d.time<2.5:
+        duration=6. if orbit else 2.5
+        while d.time<duration:
             u=np.clip((d.time-.35)/1.5,0,1)
             shift=.001*travel_mm*u*u*(3-2*u)*direction
             d.mocap_pos[0]=t0+shift
             desired=center+shift
+            target_quat=start.xquat[item_id]
+            if orbit:
+                axis=orig.geom('manikin_forearm').xmat.reshape(3,3)[:,2]
+                radial=np.array([0.,0.,1.])-axis*axis[2]
+                radial*=.075/np.linalg.norm(radial)
+                u=np.clip((d.time-.35)/5.,0.,1.)
+                turn=Rotation.from_rotvec(axis*(2*np.pi*u*u*(3-2*u)))
+                desired=center+turn.apply(radial)-radial
+                d.mocap_pos[0]=desired+(t0-center if orbit=='fixed' else turn.apply(t0-center))
+                if orbit!='fixed':
+                    d.mocap_quat[0]=np.roll((turn*Rotation.from_quat(np.roll(start.mocap_quat[0],-1))).as_quat(),1)
+                    target_quat=np.roll((turn*Rotation.from_quat(np.roll(start.xquat[item_id],-1))).as_quat(),1)
             tau=d.qfrc_bias[v].copy()
             for b,local,offset,normal in contacts:
                 p=d.xpos[b]+d.xmat[b].reshape(3,3)@local
@@ -311,7 +356,7 @@ def bench(kind, gravity_axis=None,center_grasp=False,travel_mm=75.,face_pinch=Fa
                     effort=np.array(torques).T@sol.x+d.qfrc_bias[v]
                     online=d.qpos[q]+effort/m.actuator_gainprm[:,0]+.20*(tuned-d.qpos[q])
             if goal==-2 and step%25==0:
-                h=120
+                h=220 if pair_feedback else 120
                 u_pred=np.clip((d.time+np.arange(h)*m.opt.timestep-.35)/1.5,0,1)
                 shift_pred=.001*travel_mm*(u_pred*u_pred*(3-2*u_pred))[:,None]*direction
                 mj.mj_getState(m,d,state,state_spec)
@@ -323,17 +368,33 @@ def bench(kind, gravity_axis=None,center_grasp=False,travel_mm=75.,face_pinch=Fa
                 us[:,:,:m.nu]=pop[:,None,:]
                 us[:,:,m.nu:m.nu+3]=t0+shift_pred
                 us[:,:,m.nu+3:]=d.mocap_quat[0]
+                predicted_quats=np.broadcast_to(start.xquat[item_id],(h,4))
+                if orbit:
+                    uu=np.clip((d.time+np.arange(h)*m.opt.timestep-.35)/5.,0.,1.)
+                    turns=Rotation.from_rotvec((2*np.pi*uu*uu*(3-2*uu))[:,None]*axis)
+                    shift_pred=turns.apply(radial)-radial
+                    us[:,:,m.nu:m.nu+3]=center+shift_pred+(t0-center if orbit=='fixed' else turns.apply(t0-center))
+                    if orbit!='fixed':
+                        us[:,:,m.nu+3:]=np.roll((turns*Rotation.from_quat(np.roll(start.mocap_quat[0],-1))).as_quat(),1,axis=1)
+                        predicted_quats=np.roll((turns*Rotation.from_quat(np.roll(start.xquat[item_id],-1))).as_quat(),1,axis=1)
                 xs,ss=rollout.rollout(m,workers,state,us,control_spec=control_spec,persistent_pool=True)
                 dist=np.linalg.norm(xs[:,:,adr:adr+3]-center-shift_pred,axis=2)
-                angle=2*np.arccos(np.clip(np.abs(xs[:,:,adr+3:adr+7]@start.xquat[item_id]),0,1))
+                angle=2*np.arccos(np.clip(np.abs(np.sum(xs[:,:,adr+3:adr+7]*predicted_quats,axis=2)),0,1))
                 loads=np.minimum(ss[:,:,:3].sum(axis=2),ss[:,:,3:].sum(axis=2))
+                if pair_feedback:
+                    net=ss[:,:,6:].reshape(len(pop),h,2,3,3).sum(axis=3)
+                    magnitudes=np.linalg.norm(net,axis=-1)
+                    loads=magnitudes.min(axis=-1)
                 cost=np.mean(dist/.005+angle/.26+2*np.maximum(0,.10-loads)/.10,axis=1)
+                if pair_feedback:
+                    dot=np.sum(net[:,:,0]*net[:,:,1],axis=-1)/np.maximum(1.e-9,np.prod(magnitudes,axis=-1))
+                    cost+=np.mean(2*np.maximum(0,dot+.4),axis=1)+.5*dist[:,-1]/.005
                 online=pop[np.argmin(cost)].copy()
             d.ctrl[:]=np.clip(online if goal<=-2 else (tuned if goal<0 else (ctrl if goal else balanced)),*m.actuator_ctrlrange.T)
             step+=1
             mj.mj_step(m,d)
             drift=1000*np.linalg.norm(d.xpos[item_id]-desired)
-            angle=np.degrees(2*np.arccos(np.clip(abs(d.xquat[item_id]@start.xquat[item_id]),0,1)))
+            angle=np.degrees(2*np.arccos(np.clip(abs(d.xquat[item_id]@target_quat),0,1)))
             worst_angle=max(worst_angle,angle)
             worst=max(worst,drift)
             loads=np.zeros(2)
@@ -367,7 +428,7 @@ def bench(kind, gravity_axis=None,center_grasp=False,travel_mm=75.,face_pinch=Fa
                          first_failed_sample=first_loss,best_interval_s=best_interval,
                          fitted_reference=tuned.tolist() if goal<0 else None,
                          equilibrium_residual=err if not goal else None,end_s=d.time,max_drift_mm=worst,max_angle_deg=worst_angle,
-                         longest_opposed_s=longest,passed=bool(longest>=2.49 and not any(d.warning.number))))
+                         longest_opposed_s=longest,passed=bool(longest>=duration-.01 and not any(d.warning.number))))
     return rows
 
 
@@ -383,10 +444,15 @@ if __name__=='__main__':
     parser.add_argument('--collar-mm',type=float,choices=(8.,12.,18.))
     parser.add_argument('--hanging-reel',action='store_true',help='Screen a reoriented wrist with gravity along the reel axis')
     parser.add_argument('--flat-handle',action='store_true',help='Use a mass-matched 16 x 36 mm flat prototype spindle grip')
+    parser.add_argument('--pair-feedback',action='store_true',help='Score forecast forces on the object and each finger directly')
+    parser.add_argument('--tripod',action='store_true',help='Stage and actuate a third fingertip on the spindle for torsional support')
+    parser.add_argument('--orbit',choices=('rotate','fixed'),nargs='?',const='rotate',help='Held-out 75 mm radius orbit with rotating or fixed wrist attitude')
     args=parser.parse_args()
     axis=args.gravity_axis
     bank=json.loads(args.bank.read_text()) if args.bank else None
-    results={name:bench(name,axis,args.center_grasp,args.travel_mm,args.face_pinch,args.dynamic_wrist,bank,args.refine,args.collar_mm,args.hanging_reel,args.flat_handle) for name in ('dressing','reel')}
+    if args.orbit and (not args.bank or not args.dynamic_wrist):
+        parser.error("The orbit check requires a reference bank and dynamic wrist")
+    results={name:bench(name,axis,args.center_grasp,args.travel_mm,args.face_pinch,args.dynamic_wrist,bank,args.refine,args.collar_mm,args.hanging_reel,args.flat_handle,args.orbit,args.pair_feedback,args.tripod) for name in ('dressing','reel')}
     results['scope']=f'Separate free objects, prescribed wrist translation {args.travel_mm:g} mm with 1.5 s smooth motion. No other hand, tray, or attachment.'
     results['gravity_axis_in_wrist_frame']=axis
     suffix='' if axis is None else f'_gravity{axis}'
@@ -407,5 +473,11 @@ if __name__=='__main__':
     if args.flat_handle:
         suffix+='_flat'
         results['prototype_handle_full_size_mm']=[16,36,80]
+    if args.orbit:
+        suffix+='_orbit' if args.orbit=='rotate' else '_orbit_fixed'
+        evidence='Calibrated on this orbit' if args.refine else 'Frozen reference tested on this orbit'
+        results['scope']=f'{evidence}. Free object, circular translation of radius 75 mm in 5 s, 6 s total; wrist attitude mode {args.orbit}. No forearm or bandage strip.'
+    if args.pair_feedback: suffix+='_pair'
+    if args.tripod: suffix+='_tripod'
     (OUT/f'moving_wrist_opposed_grip{suffix}.json').write_text(json.dumps(results,indent=2))
     print(json.dumps(results))

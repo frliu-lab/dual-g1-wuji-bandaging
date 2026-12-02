@@ -150,6 +150,8 @@ parser.add_argument("--plain-dressing",action="store_true",help="Use the origina
 parser.add_argument("--carrier-command-ramp",type=float,choices=(.025,.1,.25),help="Blend the receiving motor targets from measured joint position")
 parser.add_argument("--dedicated-hand-servos",action="store_true",help="Drive the two carrying hands with their qualified position policies while WBC tracks the arms")
 parser.add_argument("--patch-offset-mm",type=float,choices=(-20.,0.,20.),help="Steer the dressing over a fixed skin point, retaining part of its face for the pinch")
+parser.add_argument("--surface-align",action="store_true",help="Align the held dressing face with the local skin normal during lowering")
+parser.add_argument("--raise-carrier-mm",type=float,choices=(35.,65.),help="Lift the B wrist during A's delivery and measure unsupported reel retention")
 parser.add_argument("--restore-grip-frame",action="store_true",help="Correct measured slip in the carrying wrist frame and pause feed outside tolerance")
 parser.add_argument("--dressing-tactile-feedback",action="store_true",help="Track the held dressing with measured finger forces during WBC delivery")
 parser.add_argument("--refine-delivery-path",type=Path,help="Subdivide previously screened placement paths and refine the transfer waypoint")
@@ -638,6 +640,7 @@ if args.probe_dressing_delivery:
         if not grip_trial: parser.error("No qualified dressing grasp with a reconstructable initial configuration")
         grip_trial=dict(grip_trial,blend_torque=args.blend_grip_torque,stance_weight=args.stance_weight,restore_frame=args.restore_grip_frame)
         grip_trial["patch_offset_mm"]=args.patch_offset_mm
+        grip_trial["surface_align"]=args.surface_align
         if args.carrier_checkpoint:
             from check_dressing_delivery import restore_carrier
             grip_trial["carrier_checkpoint"]=restore_carrier(OUT,sim,data)
@@ -647,6 +650,7 @@ if args.probe_dressing_delivery:
                 grip_trial["flat_carrier"]=configure_flat_grip(sim,data,json.loads(args.flat_carrier.read_text()))
                 grip_trial["flat_carrier"]["ramp_s"]=args.carrier_command_ramp
                 grip_trial["separate_hands"]=args.dedicated_hand_servos
+                grip_trial["raise_carrier_mm"]=args.raise_carrier_mm
         elif args.carrier_load is not None: parser.error("Carrier load requires its pickup checkpoint")
     elif args.blend_grip_torque: parser.error("Torque blending needs a qualified grasp reference")
     evidence=run(root,sim,data,plan,pickup_errors,args.wbc_delivery,args.dressing_tactile_feedback,grip_trial)
@@ -663,6 +667,8 @@ if args.probe_dressing_delivery:
     if args.plain_dressing: seed_suffix+="_plain"
     if args.dedicated_hand_servos: seed_suffix+="_servos"
     if args.patch_offset_mm is not None: seed_suffix+=f"_patch{args.patch_offset_mm:g}"
+    if args.surface_align: seed_suffix+="_aligned"
+    if args.raise_carrier_mm: seed_suffix+=f"_lift{args.raise_carrier_mm:g}"
     if args.restore_grip_frame: seed_suffix+="_restore"
     (OUT/f"dressing_wound_free_delivery{seed_suffix}.json").write_text(json.dumps(evidence,indent=2)+"\n")
     raise SystemExit(0)
