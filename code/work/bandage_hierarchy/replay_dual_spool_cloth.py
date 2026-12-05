@@ -146,12 +146,272 @@ parser.add_argument("--stance-weight",type=float,choices=(20.,100.,400.),help="A
 parser.add_argument("--carrier-checkpoint",action="store_true",help="Start B and the free spool at the measured 20 mm handle pickup for a conditional delivery test")
 parser.add_argument("--carrier-load",type=float,choices=(.5,.85),help="Restore the carrier pickup references and require a fraction of the measured reel weight in the WBC")
 parser.add_argument("--flat-carrier",type=Path,help="Transfer a qualified flat spindle and B-left finger policy into the two-robot delivery test")
+parser.add_argument("--screen-loaded-orbit",type=Path,help="Screen the collision and reachability of the qualified spindle grasp along the registered orbit")
 parser.add_argument("--plain-dressing",action="store_true",help="Use the original pickup dressing without the optional protruding pull tab")
 parser.add_argument("--carrier-command-ramp",type=float,choices=(.025,.1,.25),help="Blend the receiving motor targets from measured joint position")
 parser.add_argument("--dedicated-hand-servos",action="store_true",help="Drive the two carrying hands with their qualified position policies while WBC tracks the arms")
 parser.add_argument("--patch-offset-mm",type=float,choices=(-20.,0.,20.),help="Steer the dressing over a fixed skin point, retaining part of its face for the pinch")
 parser.add_argument("--surface-align",action="store_true",help="Align the held dressing face with the local skin normal during lowering")
+parser.add_argument("--seat-patch",action="store_true",help="Adjust wrist along the forearm surface from the measured pad contact toward the marked skin")
+parser.add_argument("--transfer-to-press",action="store_true",help="Release the lower fingertip and load the upper fingertip after measured skin support")
+parser.add_argument("--pressure-servo",action="store_true",help="Use bounded normal displacement to close the remaining local wound gap after the delivery")
+parser.add_argument("--observe-press-s",type=float,choices=(1.5,3.,8.),help="Extend the dynamic observation after the finger-to-surface transfer")
 parser.add_argument("--raise-carrier-mm",type=float,choices=(35.,65.),help="Lift the B wrist during A's delivery and measure unsupported reel retention")
+parser.add_argument("--settle-both-grasps",action="store_true",help="Wait for unsupported opposed grasps to settle before starting transport")
+parser.add_argument("--forecast-carrier",action="store_true",help="Update the spindle hand from live wrist, finger and object state using the reduced payout model")
+parser.add_argument("--grip-slip-feedback",action="store_true",help="Correct measured spindle displacement with thumb and index commands and switch from lifting to pressing after contact")
+parser.add_argument("--press-tip-tracking",action="store_true",help="Use the same post-contact fingertip paths in whole-body and digit tracking")
+parser.add_argument("--support-spindle",action="store_true",help="Place the carrying middle fingertip beneath the flat spindle")
+parser.add_argument("--palm-rest",action="store_true",help="Add an open contact rest extending from the handle toward the carrying palm")
+parser.add_argument("--contact-servo",type=float,choices=(1.5,3.,4.),help="Target per-digit handle preload in N with wrist-relative pose feedback")
+parser.add_argument("--marked-press",action="store_true",help="Track the marked skin point and its measured separation while pressing")
+parser.add_argument("--support-cradle",action="store_true",help="Establish support-hand contact and orientation before dressing contact")
+parser.add_argument("--support-balance",action="store_true",help="Use planted feet and capture-point feedback on the robot supporting the patient")
+parser.add_argument("--bedside-yaw",type=float,help="Prescribe a yaw for B while screening bedside clearance")
+parser.add_argument("--support-drop-mm",type=float,choices=(8.,12.,16.),help="Lower the support robot pelvis at staging while registering both wrists and feet")
+parser.add_argument("--cup-support",action="store_true",help="Regulate supporting finger contact with the moving forearm independently of the wrist")
+parser.add_argument("--support-servo",action="store_true",help="Preserve the fitted support hand posture on dedicated finger position servos")
+parser.add_argument("--support-hold-n",type=float,choices=(2.5,3.5,4.5),help="Support-hand target normal load in N after pad seating")
+parser.add_argument("--backup-finger",action="store_true",help="Seat a second support digit before the receiving hand closes")
+parser.add_argument("--pinch-clearance",action="store_true",help="Project receiving thumb and index commands away from each other and the reel core")
+parser.add_argument("--seat-support",action="store_true",help="Register the supporting palm, middle and ring fingers to the forearm at staging")
+parser.add_argument("--thumb-cradle",type=float,choices=(80.,92.,115.),help="Oppose the supporting thumb to the ring finger at a prescribed circumferential angle")
+parser.add_argument("--elbow-bolster",action="store_true",help="Place a passive padded bedside support near the mannequin elbow")
+parser.add_argument("--tube-wall-mm",type=float,choices=(1.,2.,3.),help="Conditional hollow polymer spindle prototype, wall thickness in mm")
+parser.add_argument("--drum-flanges",action="store_true",help="Fit passive polymer side flanges to retain the wound strip axially")
+parser.add_argument("--middle-rest",action="store_true",help="Fit an open support to the carrying hand's proximal middle finger")
+parser.add_argument("--contour-mm",type=float,choices=(2.,4.,6.,8.),help="Maximum relief of a simulated open two-sided grip insert fitted to the finger surfaces")
+parser.add_argument("--record-grasp",action="store_true",help="Save the measured loaded finger and spindle configuration after six seconds")
+parser.add_argument("--calibrate-grasp-from",type=Path,help="Condition the initial pickup on a previously measured unsupported seated grasp")
+parser.add_argument("--calibration-fraction",type=float,choices=(.1,.25,.5,.75,1.),default=1.)
+parser.add_argument("--balance-fraction",type=float,choices=(.5,.8,1.),help="Fraction of static gravity moment counterbalanced by a modeled spindle end weight")
+parser.add_argument("--lp-recovery",action="store_true",help="Retry infeasible or inaccurate tracking with a constrained linear program")
+parser.add_argument("--tracking-lp",action="store_true",help="Preserve Cartesian and contact tracking in the fallback linear objective")
+parser.add_argument("--friction-iterations",type=int,choices=(2,8,24),help="MuJoCo post-solve friction iterations in the free-delivery test")
+parser.add_argument("--handle-impedance",type=float,choices=(.98,.995,.999),help="Conditional contact impedance restricted to spindle grasp surfaces")
+parser.add_argument("--park-on-press",action="store_true",help="Hold a forearm-relative wrist pose and regulate normal contact after measured pressure")
+parser.add_argument("--load-handover",action="store_true",help="Blend carrying torque into finger pressure and withdraw only under confirmed contact load")
+parser.add_argument("--retain-press",action="store_true",help="Maintain the measured loaded finger posture with a bounded normal correction")
+parser.add_argument("--patch-follow",action="store_true",help="Compensate drift of the wound relative to the loaded pad after the wrist parks")
+parser.add_argument("--skin-wbc",action="store_true",help="Include the wound-pad reaction in whole-body inverse dynamics")
+parser.add_argument("--loaded-roll",action="store_true",help="Advance a flexible bandage wound on the free axle throughout dressing delivery")
+parser.add_argument("--guide-tail",action="store_true",help="Track and pinch the distal free cloth with the B right hand during the loaded delivery")
+parser.add_argument("--sync-receiver",action="store_true",help="Stage an open grasp then close only after measured wound pressure")
+parser.add_argument("--open-stage",action="store_true",help="Initialize the receiving fingers open and above the free cloth, before the pressure trigger")
+parser.add_argument("--pull-tab",action="store_true",help="Attach a 1.8 g graspable end tab only to the flexible terminal edge")
+parser.add_argument("--reach-tail",action="store_true",help="Coordinate waist and both arms while approaching the free end with the receiving digits")
+parser.add_argument("--stage-receiver",action="store_true",help="Screen a collision-checked initial two-arm posture at the free cloth lead")
+parser.add_argument("--neutral-carrier",action="store_true",help="Preserve the qualified left arm and waist posture when staging the receiving hand")
+parser.add_argument("--balance-receiver",action="store_true",help="Re-center the feet under the loaded receiver posture while retaining a bent-knee stance")
+parser.add_argument("--bedside",action="store_true",help="Screen an initial bedside stance with the dispenser near the forearm, before simulation")
+parser.add_argument("--swept-bedside",action="store_true",help="Screen a 25 mm inter-robot margin over sampled delivery configurations")
+parser.add_argument("--save-precontact",type=Path,help="Capture a measured pre-contact dressing state from a free delivery")
+parser.add_argument("--near-wound-seed",type=Path,help="Initialize A and the free dressing from the recorded unloaded bedside state")
+parser.add_argument("--separation-m",type=float,choices=(0.,.06,.10),default=0.,help="Additional horizontal separation of the two bedside stations")
+parser.add_argument("--clearance-wbc",action="store_true",help="Constrain closing acceleration of nearby robot geometry during motion")
+parser.add_argument("--cloth-force-feedback",action="store_true",help="Include measured cloth-on-rigid contact forces in inverse dynamics")
+parser.add_argument("--support-follow",action="store_true",help="Follow the forearm with the supporting palm once a loaded contact is measured")
+parser.add_argument("--seated-follow",action="store_true",help="Start support and fingertip regulation only once the marked wound is loaded")
+parser.add_argument("--tail-force-follow",action="store_true",help="Retain the opposed terminal pinch in the receiving palm frame")
+parser.add_argument("--edge-pinch",action="store_true",help="Approach opposite lateral edges of the bandage tab above the shelf")
+parser.add_argument("--pinch-handoff",action="store_true",help="Transfer fingertip tracking from edge approach to the loaded hand-frame grasp")
+parser.add_argument("--reacquire-pinch",action="store_true",help="Reopen and realign after loss of opposing receiving forces")
+parser.add_argument("--digital-pregrasp",action="store_true",help="Pre-open only the receiving thumb and index, preserving the loaded carrier arm posture")
+parser.add_argument("--clearance-mm",type=float,choices=(14.,22.,30.),default=14.,help="Inter-robot clearance target for the acceleration damper")
+parser.add_argument("--receiver-clearance",action="store_true",help="Protect the receiving fingers from the reel and carrying hand")
+parser.add_argument("--tuck-receiver",action="store_true",help="Park the unused middle, ring and little fingers of the receiving hand")
+parser.add_argument("--face-tab",action="store_true",help="Align thumb and index on opposite broad faces of the sewn terminal tab")
+parser.add_argument("--assembly-load",action="store_true",help="Measure loads from the movable strip and snap separately from external supports on the spindle")
+parser.add_argument("--balance-feed",action="store_true",help="Track the carrier capture point over the support feet while tracking the handoff path")
+parser.add_argument("--attitude-hold",action="store_true",help="Use measured spindle orientation and opposing fingertip forces to counter reel tilt in the palm frame")
+parser.add_argument("--tripod",action="store_true",help="Seat the carrier middle finger at a third spindle contact and regulate its measured normal load")
+parser.add_argument("--load-share",action="store_true",help="Distribute forearm support between the actual palm and finger contacts according to the elbow moment")
+parser.add_argument("--relative-grasp",action="store_true",help="Track latched thumb and index contacts in the moving receiving palm frame in WBC")
+parser.add_argument("--pickup-rest",action="store_true",help="Stage the exposed core on a passive bedside pedestal; the carrier must physically lift off before handoff")
+parser.add_argument("--contact-clock",action="store_true",help="Time-scale measured wrist paths from actual fingertip load, roll slip, tracking error, and dressing pressure")
+parser.add_argument("--audit-path",action="store_true",help="Audit full paired-grasp routes at 420 samples before execution")
+parser.add_argument("--orbit-radius",type=float,choices=(.10,.12,.14,.16),default=.10)
+parser.add_argument("--seated-sequence",action="store_true",help="Initiate carrier lift and receiver approach only under sustained dressing pressure with slip reserve")
+parser.add_argument("--contact-path",action="store_true",help="Plan the two pinch contacts and free wrist orientation together with the loaded reel")
+parser.add_argument("--park-gap-mm",type=float,choices=(0.,25.,45.,65.),default=0.,help="Receiving fingers vertical parking offset before dressing pressure")
+parser.add_argument("--finger-reflex",action="store_true",help="Apply local pinky joint clearance feedback at the simulation rate while preserving thumb/index commands")
+parser.add_argument("--strict-screen",action="store_true",help="Record the first irrevocable slip, pressure or collision violation and stop after capturing its transient")
+parser.add_argument("--surface-lock",action="store_true",help="Regulate wound position and the dressing surface orientation around the loaded patch")
+parser.add_argument("--snapshot-only",action="store_true",help="Stop once the requested live handoff state has been saved")
+parser.add_argument("--handoff-snapshot",help="Save the measured model and joint state at the four-hand gate for offline path diagnostics")
+parser.add_argument("--hardware-force",action="store_true",help="Include cloth, tab and snap reaction forces missing from the rigid WBC model")
+parser.add_argument("--side-entry",action="store_true",help="Choose a receiving stance at the accessible arm circumference that leaves the little finger outside the pinch")
+parser.add_argument("--split-feed",action="store_true",help="Deliver the end while keeping the carrier on a separate path outside the forearm")
+parser.add_argument("--guard-pinky",action="store_true",help="Plan the receiving little finger posture and constrain its clearance to the moving forearm")
+parser.add_argument("--dress-fit",action="store_true",help="Size the precut material to the modeled arm and pad profile, and audit wrap contact against both surfaces")
+parser.add_argument("--fit-strip",action="store_true",help="Place sewn snaps one physical forearm circumference apart including strip thickness")
+parser.add_argument("--pivot-press",action="store_true",help="Reorient A around its loaded fingertip to clear B while pressing the dressing")
+parser.add_argument("--compliant-transport",action="store_true",help="Yield the carrier wrist toward the measured reel displacement under receiving load")
+parser.add_argument("--pivot-grasp",action="store_true",help="Roll the receiving wrist around the line between the two measured pinch tips during transfer")
+parser.add_argument("--mount-clearance",action="store_true",help="Reserve clearance between the receiving wrist and the carrier digits during paired IK")
+parser.add_argument("--park-carrier-digits",action="store_true",help="Clear the receiving wrist with the unused carrier ring and little fingers")
+parser.add_argument("--paced-transport",action="store_true",help="Retain both wrist references across grip interruptions and pace transfer by measured slip")
+parser.add_argument("--transport-together",action="store_true",help="Move both loaded wrists together until the free lead reaches the forearm")
+parser.add_argument("--precut-finish",action="store_true",help="Use a free pre-cut strip with physical snap closing and hand withdrawal")
+parser.add_argument("--plan-transfer",action="store_true",help="Screen a paired-arm IK path from the live handoff pose before advancing")
+parser.add_argument("--choose-seam",action="store_true",help="Test alternative circumferential lead placement sites at the wound cross-section")
+parser.add_argument("--surface-pinch",action="store_true",help="Aim the distal collision surfaces at opposite tab edges")
+parser.add_argument("--surface-wrist",action="store_true",help="Center the receiving wrist with the measured pair of distal surfaces")
+parser.add_argument("--stage-tab",action="store_true",help="Stage the receiver about the actual center and width of the sewn grip tab")
+parser.add_argument("--feed-guide",action="store_true",help="Test a passive spring-loaded open strip outlet on the dispenser")
+parser.add_argument("--lift-tail",action="store_true",help="Lift both B hands off the presentation tray after a measured pinch, before delivery")
+parser.add_argument("--lift-grip",action="store_true",help="Use wrist-relative pressure-controlled fingertips during tray liftoff")
+parser.add_argument("--orient-tab",action="store_true",help="Align the receiving wrist with the measured tab as it rotates under gravity")
+parser.add_argument("--straddle-tab",action="store_true",help="Move around the exposed end and place each distal contact on its own side before closing")
+parser.add_argument("--repair-pinch",action="store_true",help="Switch from approach to repositioning the index when two loaded digits are on the same face")
+parser.add_argument("--lip-qp",action="store_true",help="Include live dispenser clearance in joint whole-body acceleration constraints")
+parser.add_argument("--staged-standoff-mm",type=int,choices=(20,35),help="Stage and approach from the same outward jaw clearance offset")
+parser.add_argument("--friction-pinch",action="store_true",help="Regulate extra finger preload using tangential force and local contact friction")
+parser.add_argument("--park-arm-mm",type=int,choices=(4,8,12,25),help="Park only the receiving arm outside the dispenser before simulation")
+parser.add_argument("--opposed-axis",action="store_true",help="Maintain reciprocal pinch forces along the chord connecting the measured pad anchors")
+parser.add_argument("--knuckle-roll-deg",type=int,choices=(-15,-8,8,15),help="Roll the receiving palm around the initial thumb-index line before entry")
+parser.add_argument("--outlet-tray",action="store_true",help="Present a level unrolled lead on a separate ledge with jaws on the spool outlet")
+parser.add_argument("--quiet-offer",action="store_true",help="Stabilize the supply wrist in world coordinates until a measured tail lift begins")
+parser.add_argument("--catch-pocket",action="store_true",help="Support the extended web and tab with a fixed broad ledge and open finger slot")
+parser.add_argument("--docked-pickup",action="store_true",help="Grasp the free end while the spool is docked, then verify lift and unloaded rest before transfer")
+parser.add_argument("--balanced-start",action="store_true",help="Use the established dual-robot posture as the start of the live extended lead reach")
+parser.add_argument("--overhang-mm",type=int,choices=(15,25),help="Set the passive pickup pocket back from the terminal finger approach")
+parser.add_argument("--open-side",action="store_true",help="Use a one-sided physical ledge opposite the receiving knuckles")
+parser.add_argument("--tab-detent",action="store_true",help="Stage the backing between passive spring cheeks, then withdraw it under measured fingertip load")
+parser.add_argument("--rail-setback-mm",type=int,choices=range(0,39),default=0)
+parser.add_argument("--loaded-entry",action="store_true")
+parser.add_argument("--fixed-relief-mm",type=int,choices=range(0,9),default=0)
+parser.add_argument("--fixture-guard",action="store_true")
+parser.add_argument("--clear-lead-transfer",action="store_true")
+parser.add_argument("--guide-end-entry",action="store_true")
+parser.add_argument("--palm-stop-gap-mm",type=float,choices=(.6,1.2),default=0.)
+parser.add_argument("--feed-wrench",action="store_true")
+parser.add_argument("--wrist-compliance",type=float,choices=(.4,.8),default=0.)
+parser.add_argument("--patch-wrench-scale",type=float,choices=(.35,.7,1.),default=0.)
+parser.add_argument("--capture-pinch",action="store_true")
+parser.add_argument("--guard-press-finger",action="store_true")
+parser.add_argument("--peel-force",action="store_true")
+parser.add_argument("--lift-clear-web",action="store_true")
+parser.add_argument("--peel-to-edge",action="store_true")
+parser.add_argument("--support-during-lift",action="store_true")
+parser.add_argument("--half-step",action="store_true")
+parser.add_argument("--quarter-step",action="store_true")
+parser.add_argument("--live-support-patches",action="store_true")
+parser.add_argument("--thumb-braking",action="store_true")
+parser.add_argument("--sweep-wrist",action="store_true")
+parser.add_argument("--protected-entry",action="store_true")
+parser.add_argument("--bilateral-middle",action="store_true")
+parser.add_argument("--seated-lift",action="store_true")
+parser.add_argument("--lift-reference",action="store_true")
+parser.add_argument("--servo-feedback",action="store_true")
+parser.add_argument("--adaptive-face",action="store_true")
+parser.add_argument("--slip-admittance",action="store_true")
+parser.add_argument("--yield-middle",action="store_true")
+parser.add_argument("--bearing-stop",action="store_true")
+parser.add_argument("--entry-snapshot")
+parser.add_argument("--tension-lift",action="store_true")
+parser.add_argument("--middle-clearance",action="store_true")
+parser.add_argument("--support-continuity",action="store_true")
+parser.add_argument("--outside-tab",action="store_true")
+parser.add_argument("--pivot-receiver",action="store_true")
+parser.add_argument("--entry-arm-ik",action="store_true")
+parser.add_argument("--jaw-braking",action="store_true")
+parser.add_argument("--underside-support",action="store_true")
+parser.add_argument("--palm-under-arm",action="store_true")
+parser.add_argument("--shared-support-load",action="store_true")
+parser.add_argument("--bridge-support",action="store_true")
+parser.add_argument("--palm-contact-servo",action="store_true")
+parser.add_argument("--follow-skin-load",action="store_true")
+parser.add_argument("--refit-entry",action="store_true")
+parser.add_argument("--planned-patches",action="store_true")
+parser.add_argument("--pressure-interlock",action="store_true")
+parser.add_argument("--sampled-hands",action="store_true")
+parser.add_argument("--thumb-notch",action="store_true")
+parser.add_argument("--tray-depth-mm",type=int,choices=(4,12,20),default=0)
+parser.add_argument("--lift-stance",action="store_true")
+parser.add_argument("--unload-tray",action="store_true")
+parser.add_argument("--contact-carry",action="store_true")
+parser.add_argument("--metered-pickup",action="store_true")
+parser.add_argument("--web-detent",action="store_true",help="Place the passive detent on the incoming web, clear of the reinforced grasp surface")
+parser.add_argument("--clear-snapshot",action="store_true",help="Wait for an approach pose free of unintended receiver contacts before recording it")
+parser.add_argument("--shoulder-space",action="store_true",help="Start with elbow redundancy solving measured shoulder-torso clearance at fixed palm pose")
+parser.add_argument("--entry-offset-mm",type=float,help="Replay a collision-free screened approach at this measured tangential offset")
+parser.add_argument("--rear-span-mm",type=int,choices=(24,40),help="Shorten the rear web support toward the carrying hand while retaining the distal pickup geometry")
+parser.add_argument("--settle-pinch",action="store_true",help="Transfer load after bilateral normal force settles and ramp the lifting speed")
+parser.add_argument("--center-pinch",action="store_true",help="Track measured average finger-to-material displacement at the receiver wrist")
+parser.add_argument("--thin-jaw",action="store_true",help="Model a 2 mm diameter fixed guide rod at the same inner contact plane")
+parser.add_argument("--reseat-tail",action="store_true",help="Recover tangential registration against the opposing loaded pad")
+parser.add_argument("--transport-hold",action="store_true",help="Engage carrier attitude control when receiving fingers start lifting")
+parser.add_argument("--predictive-lip-guard",action="store_true")
+parser.add_argument("--load-paced-peel",action="store_true",help="Scale the two-hand lift rate with measured pinch and carrier slip margins")
+parser.add_argument("--fixed-upstream",type=int,choices=(1,2,3,4),help="Recess only the rigid jaw by this many cloth rows")
+parser.add_argument("--guide-cutback-mm",type=float,choices=(6.,9.,14.,18.),help="Shorten only the finger-facing end of the prototype dispenser lips")
+parser.add_argument("--wait-outside",action="store_true",help="Keep the receiving wrist and two digits parked in world coordinates before pressure")
+parser.add_argument("--park-index",action="store_true",help="Hold a clearance-preserving receiving index posture during descent of the free tab")
+parser.add_argument("--early-index-guard",action="store_true",help="Use measured guide clearance to protect the index during parking")
+parser.add_argument("--slotted-tray",action="store_true",help="Use a passive two-rail presentation tray with a 14 mm finger slot")
+parser.add_argument("--drum-guard",action="store_true",help="Protect all receiving digits against both the spool and the guide before handoff")
+parser.add_argument("--landing-shelf",action="store_true",help="Set a small outboard horizontal shelf below the initial free end")
+parser.add_argument("--rolled-edge",action="store_true",help="Simulate a sewn cylindrical hem at the free end of the grip tab")
+parser.add_argument("--patch-lift",action="store_true",help="Track the contacting phalanx and the deforming material triangle separately for each digit")
+parser.add_argument("--peel-pickup",action="store_true",help="Lift along the measured strip direction to progressively unload the tray")
+parser.add_argument("--pinch-force-n",type=float,choices=(.45,.85,1.2),help="Desired per-finger contact load for the material-tracking hand servo")
+parser.add_argument("--radial-entry-mm",type=float,choices=(12.,24.),help="Approach the tab from outside the spool while dressing pressure settles")
+parser.add_argument("--follow-pickup",action="store_true",help="Track motion of the loaded terminal tab with the receiving wrist")
+parser.add_argument("--track-tail-frame",action="store_true",help="Keep the loaded wrist references continuous and regulate material-relative contact points during lift")
+parser.add_argument("--guide-row",type=int,choices=(12,16),help="Position the guide farther upstream along the modeled bandage")
+parser.add_argument("--surface-lift",action="store_true",help="Regulate pinch on the measured contact surfaces before moving the two wrists")
+parser.add_argument("--contact-lift",action="store_true",help="Continue loaded joint commands with tactile correction during pickup")
+parser.add_argument("--retain-preload",action="store_true",help="Preserve measured hand servo deflection through pinch-to-lift transition")
+parser.add_argument("--folded-tab",action="store_true",help="Simulate a reinforced upright terminal grip flap")
+parser.add_argument("--index-edge",type=float,choices=(2.,5.),help="Guide just the index fingertip around the exposed tab edge (mm standoff)")
+parser.add_argument("--pinch-snapshot",type=Path,help="Record the flexible plant at the first loaded same-side grasp for contact planning")
+parser.add_argument("--pregrasp-snapshot-s",type=float,help="Record the flexible plant before the receiving fingers touch the tab")
+parser.add_argument("--entry-clearance",action="store_true",help="Avoid fastener jaws and tray during finger entry")
+parser.add_argument("--planned-entry",type=Path,help="Track a measured pregrasp path with WBC and finger servos")
+parser.add_argument("--planned-entry-force",action="store_true",help="Follow the moving tab faces and regulate opposed fingertip load after entry")
+parser.add_argument("--planned-tip-servo",action="store_true",help="Bring measured thumb and index surfaces to the moving tab through WBC")
+parser.add_argument("--steady-offer",action="store_true",help="Hold the dispensing wrist during a time-limited finger approach")
+parser.add_argument("--park-at-handle",action="store_true",help="Park the open receiver relative to the carrying wrist until stable pressure, then pass outside the outlet")
+parser.add_argument("--park-spare",action="store_true",help="Hold the staged non-grasping digits of B's receiving hand on dedicated servos")
+parser.add_argument("--guide-clearance",action="store_true",help="Keep the receiving hand clear of measured dispenser lips and carrying palm throughout pregrasp")
+parser.add_argument("--carrier-com",action="store_true",help="Track the carrying robot's actual horizontal mass center inside its foot support")
+parser.add_argument("--phase-balance",action="store_true",help="Blend in mass-center stabilization after measured receiving contact")
+parser.add_argument("--guide-channel",action="store_true",help="Use two passive spring contact stations on the protruding lead")
+parser.add_argument("--inner-clip",action="store_true",help="Retain the inner end of the precut bandage with an open friction clip on the rotating hub")
+parser.add_argument("--narrow-guide",action="store_true",help="Shorten the dispenser lips to expose the lateral edges of the terminal tab")
+parser.add_argument("--edge-tray",action="store_true",help="Present the free tab beyond a narrow tray lip with access for both opposing digits")
+parser.add_argument("--tab-offset-mm",type=float,choices=(10.,22.,32.),default=10.,help="Position of the terminal grip pad on its sewn backing")
+parser.add_argument("--wound-stance",action="store_true",help="Screen bedside stances for distance from the receiving hand to the wound")
+parser.add_argument("--present-height-mm",type=float,choices=(0.,40.,75.),default=0.,help="Raise the two-hand presentation with arm IK before physical pickup")
+parser.add_argument("--carrier-wrench",action="store_true",help="Distribute gravity and slip correction at the measured spindle contact centers")
+parser.add_argument("--predict-lead",action="store_true",help="Track the falling free end with a bounded velocity prediction")
+parser.add_argument("--present-lead",action="store_true",help="Bring the dispenser toward the receiving hand during loaded dressing support")
+parser.add_argument("--bedside-wrap",action="store_true",help="Carry the captured lead to the forearm and orbit under measured contact, with a physical snap")
+parser.add_argument("--ankle-damping",action="store_true",help="Damp roll velocity of the loaded stance ankles")
+parser.add_argument("--coupled-carrier",action="store_true",help="Track loaded spindle finger torques inside whole-body inverse dynamics")
+parser.add_argument("--soft-servo-tracking",action="store_true",help="Use the carrier servo torque as a tracking cost within actuator limits")
+parser.add_argument("--presentation-tray",action="store_true",help="Place a bedside shelf below the terminal edge for delayed pickup")
+parser.add_argument("--catch-tray",action="store_true",help="Provide a wider recessed bedside tray below the hanging lead")
+parser.add_argument("--pad-force-follow",action="store_true",help="Regulate the loaded upper fingertip in the moving pad frame")
+parser.add_argument("--wound-guide",action="store_true",help="Close measured wound-to-pad error with a bounded forearm-relative wrist target")
+parser.add_argument("--lead-rows",type=int,choices=(0,8,12,16,36,60,84),default=0,help="Initially unwound terminal rows of the same physical bandage")
+parser.add_argument("--hanging-lead",action="store_true",help="Bend the free terminal lead toward gravity at setup")
+parser.add_argument("--presentation-m",type=float,choices=(.08,.14,.20,.26),default=.14)
+parser.add_argument("--register-receiver",action="store_true",help="Reconstruct the loaded wrist-to-spool transform after receiver staging")
+parser.add_argument("--carrier-stance",type=float,choices=(20.,100.),help="Maintain carrying-robot pelvis and foot pose in the receiving posture")
+parser.add_argument("--hold-tail",action="store_true",help="Switch to local receiving-digit control after measured two-digit cloth load")
+parser.add_argument("--approach-mm",type=float,choices=(30.,60.,100.),help="Approach the marked arm with the loaded reel after measured pad pressure")
+parser.add_argument("--anchor-gain",type=float,choices=(.5,1.,2.),help="Track the loaded pad and upper finger in the moving forearm frame through contact")
+parser.add_argument("--roll-down",action="store_true",help="Rotate the pad toward the skin tangent around a measured contact during final seating")
+parser.add_argument("--verified-transfer",action="store_true",help="Require sustained load and a 1 mm wound gap before lower-finger withdrawal")
+parser.add_argument("--seating-feedback",action="store_true",help="Integrate measured patch-position error with a bounded wrist offset and contact unloading")
+parser.add_argument("--pinch-preload-n",type=float,choices=(.5,1.,2.,3.),help="Per-finger normal preload and gravity feedforward for the unsupported spindle")
+parser.add_argument("--torsion-radius-mm",type=float,choices=(1.,2.,3.,5.),help="Assumed effective torsional friction length of the finite fingertip contact")
+parser.add_argument("--hang-angle",type=float,choices=(30.,60.,90.),default=0.,help="Initialize a loaded grasp tilted toward a gravity-balanced orientation")
+parser.add_argument("--finger-seats-mm",type=float,choices=(1.,1.5,1.6,1.7,1.8,1.9,2.,2.1,2.2,2.3,2.4,2.5,3.,4.,6.),help="Height of open fingertip locating ridges on the simulated flat spindle")
+parser.add_argument("--seat-clearance-mm",type=float,choices=(0.,.25,.5,.75,1.),default=.5,help="Free gap between fingertip surface sample envelope and retaining ridge")
+parser.add_argument("--screen-prepress",action="store_true",help="End this candidate as soon as the prepress spindle-slip limit is exceeded")
 parser.add_argument("--restore-grip-frame",action="store_true",help="Correct measured slip in the carrying wrist frame and pause feed outside tolerance")
 parser.add_argument("--dressing-tactile-feedback",action="store_true",help="Track the held dressing with measured finger forces during WBC delivery")
 parser.add_argument("--refine-delivery-path",type=Path,help="Subdivide previously screened placement paths and refine the transfer waypoint")
@@ -201,7 +461,73 @@ parser.add_argument("--clearance-watch",action="store_true",help="Maintain guide
 parser.add_argument("--settle-palm",action="store_true",help="Servo the supporting palm against forearm rotation about the elbow")
 parser.add_argument("--centered-yoke",action="store_true",help="Test a separate prototype with the handle spanning both sides above the drum")
 parser.add_argument("--fit-yoke-arm",action="store_true",help="Move the carrying wrist to keep the yoke drum centred on the planned orbit")
+parser.add_argument("--pickup-lane-mm",type=int,choices=(25,45,65))
+parser.add_argument("--ankle-balance",action="store_true")
+parser.add_argument("--arm-braking",action="store_true")
+parser.add_argument("--transport-pads",action="store_true")
+parser.add_argument("--middle-damping",action="store_true")
+parser.add_argument("--web-takeup",action="store_true")
+parser.add_argument("--material-entry",action="store_true")
+parser.add_argument("--preplan-grasp",action="store_true")
+parser.add_argument("--implicit-dynamics",action="store_true")
+parser.add_argument("--capture-balance",action="store_true")
 args = parser.parse_args()
+if args.preplan_grasp and not (args.refit_entry and args.planned_entry):
+    parser.error("--preplan-grasp requires --refit-entry and --planned-entry")
+if args.capture_balance: args.ankle_balance=True
+if args.ankle_balance: args.carrier_com=True
+if args.adaptive_face and not (args.refit_entry and args.planned_entry):
+    parser.error("--adaptive-face requires --refit-entry and a seed --planned-entry")
+if args.bearing_stop and not args.palm_stop_gap_mm:
+    parser.error("--bearing-stop requires --palm-stop-gap-mm")
+if args.material_entry and not (args.entry_snapshot and args.planned_entry):
+    parser.error("--material-entry requires the planned route and its measured snapshot")
+if args.lift_reference and not (args.planned_entry and args.lift_tail):
+    parser.error("--lift-reference requires --planned-entry and --lift-tail")
+if args.bilateral_middle and not args.protected_entry:
+    parser.error("--bilateral-middle requires --protected-entry")
+if args.guide_channel and (not args.feed_guide or args.lead_rows<8):
+    parser.error("The two-station outlet needs a feed guide and at least eight unrolled rows")
+if args.thumb_cradle and not args.seat_support:
+    parser.error("The thumb cradle needs supporting palm registration")
+if args.backup_finger and not args.cup_support:
+    parser.error("The backup digit uses the supporting hand contact servo")
+if args.phase_balance and not args.carrier_com:
+    parser.error("Phase-dependent stabilization needs the carrier COM task")
+if args.pinch_force_n and not args.patch_lift: parser.error("Pinch force control requires tracked contact patches")
+if ((args.patch_lift or args.follow_pickup) and not args.track_tail_frame) or (args.track_tail_frame and not (args.contact_lift and args.lift_grip)):
+    parser.error("Patch lifting requires material-frame tracking, tactile lift and grip control")
+if args.docked_pickup and not (args.pickup_rest and args.lift_tail and args.assembly_load): parser.error("--docked-pickup requires a measured rest, coordinated lift, and assembly load audit")
+if args.rear_span_mm and (not args.catch_pocket or args.open_side): parser.error("--rear-span-mm requires the two-rail pocket")
+if args.tab_detent and (not args.catch_pocket or args.tab_offset_mm<22): parser.error("--tab-detent requires an extended grip backing and pocket")
+if args.web_detent and not args.tab_detent: parser.error("--web-detent requires --tab-detent")
+if args.open_side and not args.catch_pocket: parser.error("--open-side requires --catch-pocket")
+if args.overhang_mm and not args.catch_pocket: parser.error("--overhang-mm requires --catch-pocket")
+if args.catch_pocket and not args.outlet_tray: parser.error("--catch-pocket requires --outlet-tray")
+if args.outlet_tray and (args.lead_rows<12 or not args.feed_guide or not args.catch_tray):
+    parser.error("--outlet-tray requires at least 12 lead rows, a feed guide, and a catch tray")
+if args.guide_cutback_mm and (not args.feed_guide or args.narrow_guide):
+    parser.error("Guide cutback requires the full-width feed guide")
+if args.repair_pinch and not (args.straddle_tab and args.pull_tab):
+    parser.error("Pinch repair uses distal collision surfaces and a physical tab")
+if args.lift_grip and not args.lift_tail:
+    parser.error("Pressure-regulated liftoff uses the measured tray-lift phase")
+if (args.stage_tab or args.surface_pinch or args.surface_wrist) and not args.pull_tab:
+    parser.error("Tab geometry tracking requires the sewn pull tab")
+if args.transport_together and not (args.bedside_wrap and args.paced_transport):
+    parser.error("Common wrist translation uses the paced bedside transfer controller")
+if args.precut_finish and not args.transport_together:
+    parser.error("Precut finishing follows the measured lead-to-forearm delivery")
+if args.plan_transfer and not args.transport_together:
+    parser.error("Transfer planning requires the paired wrist delivery controller")
+if args.choose_seam and not args.plan_transfer:
+    parser.error("Seam selection uses the paired-arm transfer planner")
+if args.carrier_wrench and not (args.loaded_roll and args.dedicated_hand_servos):
+    parser.error("Spindle contact feedback uses the flexible plant and dedicated carrying-hand servo")
+if args.bedside_wrap and not (args.loaded_roll and args.guide_tail and args.clearance_wbc and args.transfer_to_press):
+    parser.error("Bedside wrapping requires the flexible roll, guiding hand, clearance controller and measured pressure transfer")
+if args.wound_guide and (args.patch_offset_mm is None or not args.wbc_delivery):
+    parser.error("Wound guidance requires a registered patch offset and the delivery WBC")
 if args.route_support and (not args.finger_saddle or args.closed_loops):
     parser.error("Support routing is for the open applicator")
 if (args.support_arc!=250. or args.support_gap_mm!=3.) and not (args.finger_saddle and 140.<=args.support_arc<=300. and 1.<=args.support_gap_mm<=7.):
@@ -342,6 +668,12 @@ grasp_offset=np.asarray(record["initial_spool_to_wrist_offset_m"])
 registration_error=np.linalg.norm(state.body(wrist).xpos-rotation@grasp_offset-spool_pos)
 if args.registered and registration_error>1.e-5:
     raise ValueError(f"Reconstructed wrist/grasp differs from recorded spool by {1000*registration_error:.3f} mm")
+if args.screen_loaded_orbit:
+    if not args.registered: parser.error("New grasp orbit screening requires the registered task layout")
+    from screen_loaded_spindle_orbit import run
+    evidence=run(TARGET,OUT,model,state,record,relative,args.screen_loaded_orbit)
+    (OUT/"qualified_grip_dual_arm_orbit_screen.json").write_text(json.dumps(evidence,indent=2))
+    raise SystemExit(0)
 if args.pickup_grip:
     pickup_model=mujoco.MjModel.from_xml_path(str(OUT/"joint_spool_grasp_static_z0p78_axisx_root0p55_rooty0p1_rootyawm30p0_spoolz0p702_handle_variant.xml"))
     pickup=mujoco.MjData(pickup_model)
@@ -586,6 +918,11 @@ if args.preload:
     ET.SubElement(root.find("worldbody"),"body",name="pickup_stand_frame",mocap="true",
                   pos=numbers(spool_pos),quat=numbers(np.roll(Rotation.from_matrix(rotation).as_quat(),1)))
     ET.SubElement(eq,"weld",name="pickup_stand",body1="bandage_spool",body2="pickup_stand_frame",solref=".002 1")
+if args.probe_dressing_delivery and args.loaded_roll:
+    # This model registers the pickup pose. The live cloth plant allocates its own contact arena.
+    memory=root.find("size")
+    for key in ("njmax","nconmax","nstack"): memory.attrib.pop(key,None)
+    memory.set("memory","128M")
 sim = mujoco.MjModel.from_xml_string(ET.tostring(root,encoding="unicode"))
 if args.band_prestrain:
     from check_snap_coupon import set_band_rest_strain
@@ -602,6 +939,8 @@ else:
     def fabric_rows(d):
         return d.flexvert_xpos[cloth].reshape(-1,2,3)[::-1]
 data = copy_robot_pose(model,sim,state.qpos)
+if args.probe_dressing_delivery and args.loaded_roll and any(data.warning.number):
+    raise RuntimeError(f"Pickup registration produced a MuJoCo warning: {data.warning.number}")
 pickup_errors=None
 if args.pickup_delivery_seed:
     if not (args.screen_dressing_placement or args.probe_dressing_delivery): parser.error("Pickup checkpoint is for the dressing placement subtask")
@@ -641,16 +980,286 @@ if args.probe_dressing_delivery:
         grip_trial=dict(grip_trial,blend_torque=args.blend_grip_torque,stance_weight=args.stance_weight,restore_frame=args.restore_grip_frame)
         grip_trial["patch_offset_mm"]=args.patch_offset_mm
         grip_trial["surface_align"]=args.surface_align
+        grip_trial["seat_patch"]=args.seat_patch
+        grip_trial["transfer_press"]=args.transfer_to_press
+        grip_trial["pressure_servo"]=args.pressure_servo
+        grip_trial["observe_press_s"]=args.observe_press_s
         if args.carrier_checkpoint:
             from check_dressing_delivery import restore_carrier
             grip_trial["carrier_checkpoint"]=restore_carrier(OUT,sim,data)
             grip_trial["carrier_load"]=args.carrier_load
             if args.flat_carrier:
                 from check_dressing_delivery import configure_flat_grip
-                grip_trial["flat_carrier"]=configure_flat_grip(sim,data,json.loads(args.flat_carrier.read_text()))
+                grip_trial["flat_carrier"]=configure_flat_grip(sim,data,json.loads(args.flat_carrier.read_text()),args.hang_angle)
                 grip_trial["flat_carrier"]["ramp_s"]=args.carrier_command_ramp
                 grip_trial["separate_hands"]=args.dedicated_hand_servos
                 grip_trial["raise_carrier_mm"]=args.raise_carrier_mm
+                grip_trial["settle_both"]=args.settle_both_grasps
+                grip_trial["forecast_carrier"]=args.forecast_carrier
+                grip_trial["grip_slip_feedback"]=args.grip_slip_feedback
+                grip_trial["press_tip_tracking"]=args.press_tip_tracking
+                grip_trial["support_spindle"]=args.support_spindle
+                grip_trial["palm_rest"]=args.palm_rest
+                grip_trial["contact_servo"]=args.contact_servo
+                grip_trial["marked_press"]=args.marked_press
+                grip_trial["support_cradle"]=args.support_cradle
+                grip_trial["support_balance"]=args.support_balance
+                grip_trial["bedside_yaw"]=args.bedside_yaw
+                grip_trial["support_drop_mm"]=args.support_drop_mm
+                grip_trial["cup_support"]=args.cup_support
+                grip_trial["support_servo"]=args.support_servo
+                grip_trial["support_hold_n"]=args.support_hold_n
+                grip_trial["backup_finger"]=args.backup_finger
+                grip_trial["pinch_clearance"]=args.pinch_clearance
+                grip_trial["seat_support"]=args.seat_support
+                grip_trial["thumb_cradle"]=args.thumb_cradle
+                grip_trial["elbow_bolster"]=args.elbow_bolster
+                grip_trial["tube_wall_mm"]=args.tube_wall_mm
+                grip_trial["drum_flanges"]=args.drum_flanges
+                grip_trial["middle_rest"]=args.middle_rest
+                grip_trial["contour_mm"]=args.contour_mm
+                grip_trial["record_grasp"]=args.record_grasp
+                if args.calibrate_grasp_from:
+                    loaded=json.loads(args.calibrate_grasp_from.read_bytes())["trials"][0]["measured_grasp"]
+                    if not loaded or loaded["external_load_n"]>=.01: parser.error("Calibration requires an unsupported reel")
+                    grip_trial["calibrated_grasp"]=loaded
+                    grip_trial["calibration_fraction"]=args.calibration_fraction
+                grip_trial["balance_fraction"]=args.balance_fraction
+                grip_trial["lp_recovery"]=args.lp_recovery
+                grip_trial["tracking_lp"]=args.tracking_lp
+                grip_trial["friction_iterations"]=args.friction_iterations
+                grip_trial["handle_impedance"]=args.handle_impedance
+                grip_trial["park_on_press"]=args.park_on_press
+                grip_trial["load_handover"]=args.load_handover
+                grip_trial["retain_press"]=args.retain_press
+                grip_trial["patch_follow"]=args.patch_follow
+                grip_trial["skin_wbc"]=args.skin_wbc
+                grip_trial["loaded_roll"]=args.loaded_roll
+                grip_trial["guide_tail"]=args.guide_tail
+                grip_trial["sync_receiver"]=args.sync_receiver
+                grip_trial["open_stage"]=args.open_stage
+                grip_trial["pull_tab"]=args.pull_tab
+                grip_trial["reach_tail"]=args.reach_tail
+                grip_trial["stage_receiver"]=args.stage_receiver
+                grip_trial["neutral_carrier"]=args.neutral_carrier
+                grip_trial["balance_receiver"]=args.balance_receiver
+                grip_trial["bedside"]=args.bedside
+                grip_trial["swept_bedside"]=args.swept_bedside
+                if args.save_precontact: grip_trial["save_precontact"]=str(args.save_precontact)
+                if args.near_wound_seed: grip_trial["near_wound_seed"]=json.loads(args.near_wound_seed.read_bytes())
+                grip_trial["separation_m"]=args.separation_m
+                grip_trial["clearance_wbc"]=args.clearance_wbc
+                grip_trial["cloth_force_feedback"]=args.cloth_force_feedback
+                grip_trial["support_follow"]=args.support_follow
+                grip_trial["seated_follow"]=args.seated_follow
+                grip_trial["tail_force_follow"]=args.tail_force_follow
+                grip_trial["edge_pinch"]=args.edge_pinch
+                grip_trial["pinch_handoff"]=args.pinch_handoff
+                grip_trial["reacquire_pinch"]=args.reacquire_pinch
+                grip_trial["digital_pregrasp"]=args.digital_pregrasp
+                grip_trial["clearance_mm"]=args.clearance_mm
+                grip_trial["receiver_clearance"]=args.receiver_clearance
+                grip_trial["tuck_receiver"]=args.tuck_receiver
+                grip_trial["face_tab"]=args.face_tab
+                grip_trial["assembly_load"]=args.assembly_load
+                grip_trial["balance_feed"]=args.balance_feed
+                grip_trial["attitude_hold"]=args.attitude_hold
+                grip_trial["tripod"]=args.tripod
+                grip_trial["load_share"]=args.load_share
+                grip_trial["relative_grasp"]=args.relative_grasp
+                grip_trial["pickup_rest"]=args.pickup_rest
+                grip_trial["contact_clock"]=args.contact_clock
+                grip_trial["audit_path"]=args.audit_path
+                grip_trial["orbit_radius"]=args.orbit_radius
+                grip_trial["seated_sequence"]=args.seated_sequence
+                grip_trial["contact_path"]=args.contact_path
+                grip_trial["park_gap_mm"]=args.park_gap_mm
+                grip_trial["finger_reflex"]=args.finger_reflex
+                grip_trial["strict_screen"]=args.strict_screen
+                grip_trial["surface_lock"]=args.surface_lock
+                grip_trial["snapshot_only"]=args.snapshot_only
+                grip_trial["handoff_snapshot"]=args.handoff_snapshot
+                grip_trial["hardware_force"]=args.hardware_force
+                grip_trial["side_entry"]=args.side_entry
+                grip_trial["split_feed"]=args.split_feed
+                grip_trial["guard_pinky"]=args.guard_pinky
+                grip_trial["dress_fit"]=args.dress_fit
+                grip_trial["fit_strip"]=args.fit_strip
+                grip_trial["pivot_press"]=args.pivot_press
+                grip_trial["compliant_transport"]=args.compliant_transport
+                grip_trial["pivot_grasp"]=args.pivot_grasp
+                grip_trial["mount_clearance"]=args.mount_clearance
+                grip_trial["park_carrier_digits"]=args.park_carrier_digits
+                grip_trial["paced_transport"]=args.paced_transport
+                grip_trial["transport_together"]=args.transport_together
+                grip_trial["precut_finish"]=args.precut_finish
+                grip_trial["plan_transfer"]=args.plan_transfer
+                grip_trial["choose_seam"]=args.choose_seam
+                grip_trial["surface_pinch"]=args.surface_pinch
+                grip_trial["surface_wrist"]=args.surface_wrist
+                grip_trial["stage_tab"]=args.stage_tab
+                grip_trial["feed_guide"]=args.feed_guide
+                grip_trial["lift_tail"]=args.lift_tail
+                grip_trial["lift_grip"]=args.lift_grip
+                grip_trial["orient_tab"]=args.orient_tab
+                grip_trial["straddle_tab"]=args.straddle_tab
+                grip_trial["repair_pinch"]=args.repair_pinch
+                if args.lip_qp: grip_trial["lip_qp"]=True
+                if args.staged_standoff_mm: grip_trial["staged_standoff_mm"]=args.staged_standoff_mm
+                if args.friction_pinch: grip_trial["friction_pinch"]=True
+                if args.park_arm_mm: grip_trial["park_arm_mm"]=args.park_arm_mm
+                if args.opposed_axis: grip_trial["opposed_axis"]=True
+                if args.knuckle_roll_deg: grip_trial["knuckle_roll_deg"]=args.knuckle_roll_deg
+                if args.outlet_tray: grip_trial["outlet_tray"]=True
+                if args.quiet_offer: grip_trial["quiet_offer"]=True
+                if args.catch_pocket: grip_trial["catch_pocket"]=True
+                if args.docked_pickup: grip_trial["docked_pickup"]=True
+                if args.balanced_start: grip_trial["balanced_start"]=True
+                if args.overhang_mm: grip_trial["overhang_mm"]=args.overhang_mm
+                if args.open_side: grip_trial["open_side"]=True
+                if args.tab_detent: grip_trial["tab_detent"]="web" if args.web_detent else True
+                if args.clear_snapshot: grip_trial["clear_snapshot"]=True
+                if args.shoulder_space: grip_trial["shoulder_space"]=True
+                if args.entry_offset_mm is not None: grip_trial["entry_offset_mm"]=args.entry_offset_mm
+                grip_trial["rail_setback_mm"]=args.rail_setback_mm
+                grip_trial["loaded_entry"]=args.loaded_entry
+                grip_trial["fixed_relief_mm"]=args.fixed_relief_mm
+                grip_trial["fixture_guard"]=args.fixture_guard
+                grip_trial["clear_lead_transfer"]=args.clear_lead_transfer
+                grip_trial["guide_end_entry"]=args.guide_end_entry
+                grip_trial["palm_stop_gap_mm"]=args.palm_stop_gap_mm
+                grip_trial["feed_wrench"]=args.feed_wrench
+                grip_trial["wrist_compliance"]=args.wrist_compliance
+                grip_trial["patch_wrench_scale"]=args.patch_wrench_scale
+                grip_trial["capture_pinch"]=args.capture_pinch
+                grip_trial["guard_press_finger"]=args.guard_press_finger
+                grip_trial["peel_force"]=args.peel_force
+                grip_trial["lift_clear_web"]=args.lift_clear_web
+                grip_trial["peel_to_edge"]=args.peel_to_edge
+                grip_trial["support_during_lift"]=args.support_during_lift
+                grip_trial["live_support_patches"]=args.live_support_patches
+                grip_trial["thumb_braking"]=args.thumb_braking
+                grip_trial["sweep_wrist"]=args.sweep_wrist
+                grip_trial["protected_entry"]=args.protected_entry
+                grip_trial["bilateral_middle"]=args.bilateral_middle
+                grip_trial["seated_lift"]=args.seated_lift
+                grip_trial["lift_reference"]=args.lift_reference
+                grip_trial["servo_feedback"]=args.servo_feedback
+                grip_trial["adaptive_face"]=args.adaptive_face
+                grip_trial["slip_admittance"]=args.slip_admittance
+                grip_trial["yield_middle"]=args.yield_middle
+                grip_trial["bearing_stop"]=args.bearing_stop
+                grip_trial["entry_snapshot"]=args.entry_snapshot
+                grip_trial["pickup_lane_mm"]=args.pickup_lane_mm
+                grip_trial["ankle_balance"]=args.ankle_balance
+                grip_trial["arm_braking"]=args.arm_braking
+                grip_trial["transport_pads"]=args.transport_pads
+                grip_trial["middle_damping"]=args.middle_damping
+                grip_trial["web_takeup"]=args.web_takeup
+                grip_trial["material_entry"]=args.material_entry
+                grip_trial["preplan_grasp"]=args.preplan_grasp
+                grip_trial["implicit_dynamics"]=args.implicit_dynamics
+                grip_trial["capture_balance"]=args.capture_balance
+                grip_trial["tension_lift"]=args.tension_lift
+                grip_trial["middle_clearance"]=args.middle_clearance
+                grip_trial["support_continuity"]=args.support_continuity
+                grip_trial["outside_tab"]=args.outside_tab
+                grip_trial["pivot_receiver"]=args.pivot_receiver
+                grip_trial["entry_arm_ik"]=args.entry_arm_ik
+                grip_trial["jaw_braking"]=args.jaw_braking
+                grip_trial["underside_support"]=args.underside_support
+                grip_trial["palm_under_arm"]=args.palm_under_arm
+                grip_trial["shared_support_load"]=args.shared_support_load
+                grip_trial["bridge_support"]=args.bridge_support
+                grip_trial["palm_contact_servo"]=args.palm_contact_servo
+                grip_trial["follow_skin_load"]=args.follow_skin_load
+                grip_trial["refit_entry"]=args.refit_entry
+                grip_trial["planned_patches"]=args.planned_patches
+                grip_trial["pressure_interlock"]=args.pressure_interlock
+                grip_trial["sampled_hands"]=args.sampled_hands
+                grip_trial["half_step"]=args.half_step
+                grip_trial["quarter_step"]=args.quarter_step
+                grip_trial["thumb_notch"]=args.thumb_notch
+                grip_trial["tray_depth_mm"]=args.tray_depth_mm
+                grip_trial["lift_stance"]=args.lift_stance
+                grip_trial["unload_tray"]=args.unload_tray
+                grip_trial["contact_carry"]=args.contact_carry
+                grip_trial["metered_pickup"]=args.metered_pickup
+                if args.rear_span_mm: grip_trial["rear_span_mm"]=args.rear_span_mm
+                if args.settle_pinch: grip_trial["settle_pinch"]=True
+                if args.center_pinch: grip_trial["center_pinch"]=True
+                if args.thin_jaw: grip_trial["thin_jaw"]=True
+                if args.reseat_tail: grip_trial["reseat_tail"]=True
+                if args.transport_hold: grip_trial["transport_hold"]=True
+                if args.predictive_lip_guard: grip_trial["predictive_lip_guard"]=True
+                if args.load_paced_peel: grip_trial["load_paced_peel"]=True
+                if args.fixed_upstream: grip_trial["fixed_upstream"]=args.fixed_upstream
+                if args.guide_cutback_mm: grip_trial["guide_cutback_mm"]=args.guide_cutback_mm
+                if args.wait_outside: grip_trial["wait_outside"]=True
+                if args.park_index: grip_trial["park_index"]=True
+                if args.early_index_guard: grip_trial["early_index_guard"]=True
+                if args.slotted_tray: grip_trial["slotted_tray"]=True
+                if args.drum_guard: grip_trial["drum_guard"]=True
+                if args.landing_shelf: grip_trial["landing_shelf"]=True
+                if args.rolled_edge: grip_trial["rolled_edge"]=True
+                if args.patch_lift: grip_trial["patch_lift"]=True
+                if args.peel_pickup: grip_trial["peel_pickup"]=True
+                if args.pinch_force_n: grip_trial["pinch_force_n"]=args.pinch_force_n
+                if args.radial_entry_mm: grip_trial["radial_entry_mm"]=args.radial_entry_mm
+                if args.follow_pickup: grip_trial["follow_pickup"]=True
+                if args.track_tail_frame: grip_trial["track_tail_frame"]=True
+                if args.guide_row: grip_trial["guide_row"]=args.guide_row
+                if args.surface_lift: grip_trial["surface_lift"]=True
+                if args.contact_lift: grip_trial["contact_lift"]=True
+                if args.retain_preload: grip_trial["retain_preload"]=True
+                if args.folded_tab: grip_trial["folded_tab"]=True
+                if args.index_edge: grip_trial["index_edge"]=args.index_edge
+                grip_trial["pinch_snapshot"]=str(args.pinch_snapshot) if args.pinch_snapshot else None
+                grip_trial["pregrasp_snapshot_s"]=args.pregrasp_snapshot_s
+                grip_trial["park_at_handle"]=args.park_at_handle
+                grip_trial["park_spare"]=args.park_spare
+                grip_trial["guide_clearance"]=args.guide_clearance
+                grip_trial["entry_clearance"]=args.entry_clearance
+                grip_trial["planned_entry"]=str(args.planned_entry) if args.planned_entry else None
+                grip_trial["planned_entry_force"]=args.planned_entry_force
+                grip_trial["planned_tip_servo"]=args.planned_tip_servo
+                grip_trial["steady_offer"]=args.steady_offer
+                grip_trial["carrier_com"]=args.carrier_com
+                grip_trial["phase_balance"]=args.phase_balance
+                grip_trial["guide_channel"]=args.guide_channel
+                grip_trial["inner_clip"]=args.inner_clip
+                grip_trial["narrow_guide"]=args.narrow_guide
+                grip_trial["edge_tray"]=args.edge_tray
+                grip_trial["tab_offset_mm"]=args.tab_offset_mm
+                grip_trial["wound_stance"]=args.wound_stance
+                grip_trial["present_height_mm"]=args.present_height_mm
+                grip_trial["carrier_wrench"]=args.carrier_wrench
+                grip_trial["predict_lead"]=args.predict_lead
+                grip_trial["present_lead"]=args.present_lead
+                grip_trial["bedside_wrap"]=args.bedside_wrap
+                grip_trial["ankle_damping"]=args.ankle_damping
+                grip_trial["coupled_carrier"]=args.coupled_carrier
+                grip_trial["soft_servo_tracking"]=args.soft_servo_tracking
+                grip_trial["presentation_tray"]=args.presentation_tray
+                grip_trial["catch_tray"]=args.catch_tray
+                grip_trial["pad_force_follow"]=args.pad_force_follow
+                grip_trial["wound_guide"]=args.wound_guide
+                grip_trial["lead_rows"]=args.lead_rows
+                grip_trial["hanging_lead"]=args.hanging_lead
+                grip_trial["presentation_m"]=args.presentation_m
+                grip_trial["register_receiver"]=args.register_receiver
+                grip_trial["carrier_stance"]=args.carrier_stance
+                grip_trial["hold_tail"]=args.hold_tail
+                grip_trial["approach_mm"]=args.approach_mm
+                grip_trial["anchor_gain"]=args.anchor_gain
+                grip_trial["roll_down"]=args.roll_down
+                grip_trial["verified_transfer"]=args.verified_transfer
+                grip_trial["seating_feedback"]=args.seating_feedback
+                grip_trial["pinch_preload_n"]=args.pinch_preload_n
+                grip_trial["torsion_radius_mm"]=args.torsion_radius_mm
+                grip_trial["finger_seats_mm"]=args.finger_seats_mm
+                grip_trial["seat_clearance_mm"]=args.seat_clearance_mm
+                grip_trial["screen_prepress"]=args.screen_prepress
         elif args.carrier_load is not None: parser.error("Carrier load requires its pickup checkpoint")
     elif args.blend_grip_torque: parser.error("Torque blending needs a qualified grasp reference")
     evidence=run(root,sim,data,plan,pickup_errors,args.wbc_delivery,args.dressing_tactile_feedback,grip_trial)
@@ -668,9 +1277,282 @@ if args.probe_dressing_delivery:
     if args.dedicated_hand_servos: seed_suffix+="_servos"
     if args.patch_offset_mm is not None: seed_suffix+=f"_patch{args.patch_offset_mm:g}"
     if args.surface_align: seed_suffix+="_aligned"
+    if args.seat_patch: seed_suffix+="_seat"
+    if args.transfer_to_press: seed_suffix+="_press"
+    if args.pressure_servo: seed_suffix+="_force"
+    if args.observe_press_s: seed_suffix+=f"_hold{args.observe_press_s:g}"
     if args.raise_carrier_mm: seed_suffix+=f"_lift{args.raise_carrier_mm:g}"
+    if args.settle_both_grasps: seed_suffix+="_settled"
+    if args.forecast_carrier: seed_suffix+="_forecast"
+    if args.grip_slip_feedback: seed_suffix+="_digitfeedback"
+    if args.press_tip_tracking: seed_suffix+="_presstip"
+    if args.support_spindle: seed_suffix+="_tripod"
+    if args.palm_rest: seed_suffix+="_palmrest"
+    if args.contact_servo: seed_suffix+=f"_contactservo{args.contact_servo:g}"
+    if args.marked_press: seed_suffix+="_markedpress"
+    if args.support_cradle: seed_suffix+="_cradle"
+    if args.support_balance: seed_suffix+="_abalance"
+    if args.bedside_yaw is not None: seed_suffix+=f"_bedyaw{args.bedside_yaw:g}"
+    if args.support_drop_mm: seed_suffix+=f"_supportdrop{args.support_drop_mm:g}"
+    if args.cup_support: seed_suffix+="_cupsupport"
+    if args.support_servo: seed_suffix+="_supportservo"
+    if args.support_hold_n: seed_suffix+=f"_supporthold{args.support_hold_n:g}"
+    if args.backup_finger: seed_suffix+="_backupfinger"
+    if args.pinch_clearance: seed_suffix+="_pinchclear"
+    if args.seat_support: seed_suffix+="_seatSupport"
+    if args.thumb_cradle: seed_suffix+=f"_thumbcradle{args.thumb_cradle:g}"
+    if args.elbow_bolster: seed_suffix+="_bolster"
+    if args.tube_wall_mm: seed_suffix+=f"_tube{args.tube_wall_mm:g}"
+    if args.drum_flanges: seed_suffix+="_flanges"
+    if args.middle_rest: seed_suffix+="_middlerest"
+    if args.contour_mm: seed_suffix+=f"_contour{args.contour_mm:g}"
+    if args.record_grasp: seed_suffix+="_record"
+    if args.calibrate_grasp_from: seed_suffix+="_calibrated"
+    if args.calibration_fraction!=1.: seed_suffix+=f"{args.calibration_fraction:g}"
+    if args.balance_fraction: seed_suffix+=f"_balanced{args.balance_fraction:g}"
+    if args.lp_recovery: seed_suffix+="_lp"
+    if args.tracking_lp: seed_suffix+="_tracklp"
+    if args.friction_iterations: seed_suffix+=f"_friction{args.friction_iterations}"
+    if args.handle_impedance: seed_suffix+=f"_imp{args.handle_impedance:g}"
+    if args.park_on_press: seed_suffix+="_parkpress"
+    if args.load_handover: seed_suffix+="_handover"
+    if args.retain_press: seed_suffix+="_retainpress"
+    if args.patch_follow: seed_suffix+="_patchfollow"
+    if args.skin_wbc: seed_suffix+="_skinwbc"
+    if args.loaded_roll: seed_suffix+="_loadedroll"
+    if args.guide_tail: seed_suffix+="_guidetail"
+    if args.sync_receiver: seed_suffix+="_sync"
+    if args.open_stage: seed_suffix+="_open"
+    if args.pull_tab: seed_suffix+="_pulltab"
+    if args.reach_tail: seed_suffix+="_reach"
+    if args.stage_receiver: seed_suffix+="_staged"
+    if args.neutral_carrier: seed_suffix+="_neutral"
+    if args.balance_receiver: seed_suffix+="_balancedfeet"
+    if args.bedside: seed_suffix+="_bedside"
+    if args.swept_bedside: seed_suffix+=f"_swept{args.presentation_m:g}"
+    if args.save_precontact: seed_suffix+="_savepre"
+    if args.near_wound_seed: seed_suffix+="_nearwound"
+    if args.near_wound_seed and "controller" in grip_trial["near_wound_seed"]: seed_suffix+="_memory"
+    if args.separation_m: seed_suffix+=f"_sep{args.separation_m:g}"
+    if args.clearance_wbc: seed_suffix+="_avoid"
+    if args.cloth_force_feedback: seed_suffix+="_clothforce"
+    if args.support_follow: seed_suffix+="_supportfollow"
+    if args.seated_follow: seed_suffix+="_seatedfollow"
+    if args.tail_force_follow: seed_suffix+="_tailforcefollow"
+    if args.edge_pinch: seed_suffix+="_edgepinch"
+    if args.pinch_handoff: seed_suffix+="_pinchhandoff"
+    if args.reacquire_pinch: seed_suffix+="_reacquire"
+    if args.digital_pregrasp: seed_suffix+="_digitalpre"
+    if args.clearance_mm!=14.: seed_suffix+=f"_buffer{args.clearance_mm:g}"
+    if args.receiver_clearance: seed_suffix+="_protectreceiver"
+    if args.tuck_receiver: seed_suffix+="_tucked"
+    if args.snapshot_only: seed_suffix+="_capture"
+    if args.face_tab: seed_suffix+="_facetab"
+    if args.assembly_load: seed_suffix+="_assemblyload"
+    if args.balance_feed: seed_suffix+="_balancefeed"
+    if args.attitude_hold: seed_suffix+="_attitudehold"
+    if args.tripod: seed_suffix+="_tripod"
+    if args.load_share: seed_suffix+="_supportshare"
+    if args.relative_grasp: seed_suffix+="_relativegrasp"
+    if args.pickup_rest: seed_suffix+="_pickuprest"
+    if args.contact_clock: seed_suffix+="_contactclock"
+    if args.audit_path: seed_suffix+=f"_audited{round(1000*args.orbit_radius)}"
+    if args.seated_sequence: seed_suffix+="_seatedsequence"
+    if args.contact_path: seed_suffix+="_contactpath"
+    if args.park_gap_mm: seed_suffix+=f"_parkgap{args.park_gap_mm:g}"
+    if args.finger_reflex: seed_suffix+="_digitalguard"
+    if args.strict_screen: seed_suffix+="_strictscreen"
+    if args.surface_lock: seed_suffix+="_surfacelock"
+    if args.hardware_force: seed_suffix+="_hardwareload"
+    if args.side_entry: seed_suffix+="_sideentry"
+    if args.split_feed: seed_suffix+="_splitfeed"
+    if args.guard_pinky: seed_suffix+="_pinkyguard"
+    if args.dress_fit: seed_suffix+="_paddedfit"
+    if args.fit_strip: seed_suffix+="_fittedstrip"
+    if args.pivot_press: seed_suffix+="_presspivot"
+    if args.compliant_transport: seed_suffix+="_yieldingwrist"
+    if args.pivot_grasp: seed_suffix+="_pinchpivot"
+    if args.mount_clearance: seed_suffix+="_mountgap"
+    if args.park_carrier_digits: seed_suffix+="_carrierpark"
+    if args.paced_transport: seed_suffix+="_pacedtransport"
+    if args.transport_together: seed_suffix+="_togethershift"
+    if args.precut_finish: seed_suffix+="_precutfinish"
+    if args.plan_transfer: seed_suffix+="_iktransfer"
+    if args.choose_seam: seed_suffix+="_seamscreen"
+    if args.surface_pinch: seed_suffix+="_surfacepinch"
+    if args.surface_wrist: seed_suffix+="_surfacewrist"
+    if args.stage_tab: seed_suffix+="_stagetab"
+    if args.feed_guide: seed_suffix+="_feedguide"
+    if args.lift_tail: seed_suffix+="_lifttail"
+    if args.lift_grip: seed_suffix+="_liftgrip"
+    if args.orient_tab: seed_suffix+="_orienttab"
+    if args.straddle_tab: seed_suffix+="_straddle"
+    if args.repair_pinch: seed_suffix+="_repairpinch"
+    if args.lip_qp: seed_suffix+="_lipqp"
+    if args.staged_standoff_mm: seed_suffix+=f"_stageout{args.staged_standoff_mm}"
+    if args.friction_pinch: seed_suffix+="_frictionpinch"
+    if args.park_arm_mm: seed_suffix+=f"_parkarmfit{args.park_arm_mm}"
+    if args.opposed_axis: seed_suffix+="_opposedaxis"
+    if args.knuckle_roll_deg: seed_suffix+=f"_knuckleroll{args.knuckle_roll_deg}"
+    if args.outlet_tray: seed_suffix+="_outlettray_level"
+    if args.quiet_offer: seed_suffix+="_quietoffer"
+    if args.catch_pocket: seed_suffix+="_catchpocket"
+    if args.docked_pickup: seed_suffix+="_dockedpickup"
+    if args.balanced_start: seed_suffix+="_balancedstart"
+    if args.overhang_mm: seed_suffix+=f"_overhang{args.overhang_mm}"
+    if args.open_side: seed_suffix+="_openside"
+    if args.tab_detent: seed_suffix+="_tabdetent"
+    if args.rail_setback_mm: seed_suffix+=f"_railsetback{args.rail_setback_mm}"
+    if args.loaded_entry: seed_suffix+="_loadedentry"
+    if args.fixed_relief_mm: seed_suffix+=f"_fixedrelief{args.fixed_relief_mm}"
+    if args.fixture_guard: seed_suffix+="_fixtureguard"
+    if args.clear_lead_transfer: seed_suffix+="_clearleadtransfer"
+    if args.guide_end_entry: seed_suffix+="_guideendentry"
+    if args.palm_stop_gap_mm: seed_suffix+=f"_palmstop{args.palm_stop_gap_mm:g}"
+    if args.feed_wrench: seed_suffix+="_feedwrench"
+    if args.wrist_compliance: seed_suffix+=f"_wristcompliance{args.wrist_compliance:g}"
+    if args.patch_wrench_scale: seed_suffix+=f"_patchwrench{args.patch_wrench_scale:g}"
+    if args.capture_pinch: seed_suffix+="_capturepatch"
+    if args.guard_press_finger: seed_suffix+="_pressfingersep"
+    if args.peel_force: seed_suffix+="_peelforce"
+    if args.lift_clear_web: seed_suffix+="_liftclearweb"
+    if args.peel_to_edge: seed_suffix+="_peeltoedge"
+    if args.support_during_lift: seed_suffix+="_supportatlift"
+    if args.live_support_patches: seed_suffix+="_livesupport"
+    if args.thumb_braking: seed_suffix+="_thumbbrake"
+    if args.sweep_wrist: seed_suffix+="_sweepwrist"
+    if args.bilateral_middle: seed_suffix+="_bilateral_middle"
+    if args.seated_lift: seed_suffix+="_seated_lift"
+    if args.lift_reference: seed_suffix+="_lift_reference"
+    if args.servo_feedback: seed_suffix+="_servo_feedback"
+    if args.adaptive_face: seed_suffix+="_adaptive_face"
+    if args.slip_admittance: seed_suffix+="_slip_admittance"
+    if args.yield_middle: seed_suffix+="_yield_middle"
+    if args.bearing_stop: seed_suffix+="_bearing_stop"
+    if args.protected_entry: seed_suffix+="_protectentry"
+    if args.pickup_lane_mm: seed_suffix+=f"_pickuplane{args.pickup_lane_mm}"
+    if args.ankle_balance: seed_suffix+="_anklebalance"
+    if args.arm_braking: seed_suffix+="_armbraking"
+    if args.transport_pads: seed_suffix+="_transportpads"
+    if args.middle_damping: seed_suffix+="_middledamping"
+    if args.web_takeup: seed_suffix+="_webtakeup"
+    if args.material_entry: seed_suffix+="_materialentry"
+    if args.preplan_grasp: seed_suffix+="_preplangrasp"
+    if args.implicit_dynamics: seed_suffix+="_implicitdynamics"
+    if args.capture_balance: seed_suffix+="_capturebalance"
+    if args.tension_lift: seed_suffix+="_tensionlift"
+    if args.middle_clearance: seed_suffix+="_middleclearance"
+    if args.support_continuity: seed_suffix+="_supportcontinuity"
+    if args.outside_tab: seed_suffix+="_outsidetab"
+    if args.pivot_receiver: seed_suffix+="_pivotreceiver"
+    if args.entry_arm_ik: seed_suffix+="_entryarmik"
+    if args.entry_snapshot: seed_suffix+="_recordedholder_"+Path(args.entry_snapshot).stem
+    if args.jaw_braking: seed_suffix+="_jawbrake"
+    if args.underside_support: seed_suffix+="_clearundersidesupport"
+    if args.palm_under_arm: seed_suffix+="_palmunderarm"
+    if args.shared_support_load: seed_suffix+="_sharedsupport"
+    if args.bridge_support: seed_suffix+="_bridgesupport"
+    if args.palm_contact_servo: seed_suffix+="_palmcontactservo"
+    if args.follow_skin_load: seed_suffix+="_followskinload"
+    if args.refit_entry: seed_suffix+="_refitentry"
+    if args.planned_patches: seed_suffix+="_plannedpatches"
+    if args.pressure_interlock: seed_suffix+="_pressureinterlock"
+    if args.sampled_hands: seed_suffix+="_sampledhands"
+    if args.quarter_step: seed_suffix+="_250us"
+    elif args.half_step: seed_suffix+="_500us"
+    if args.thumb_notch: seed_suffix+="_thumbnotch"
+    if args.tray_depth_mm: seed_suffix+=f"_traydepth{args.tray_depth_mm}"
+    if args.lift_stance: seed_suffix+="_liftstance"
+    if args.unload_tray: seed_suffix+="_unloadtray"
+    if args.contact_carry: seed_suffix+="_contactcarry"
+    if args.metered_pickup: seed_suffix+="_meteredpickup"
+    if args.web_detent: seed_suffix+="_upstreamweb"
+    if args.clear_snapshot: seed_suffix+="_checkedqsample"
+    if args.shoulder_space: seed_suffix+="_shoulderspace"
+    if args.rear_span_mm: seed_suffix+=f"_rearspan{args.rear_span_mm}"
+    if args.settle_pinch: seed_suffix+="_settlepinch"
+    if args.center_pinch: seed_suffix+="_centerpinch"
+    if args.thin_jaw: seed_suffix+="_thinjaw"
+    if args.reseat_tail: seed_suffix+="_reseattail"
+    if args.transport_hold: seed_suffix+="_transporthold"
+    if args.predictive_lip_guard: seed_suffix+="_lipvelocity"
+    if args.load_paced_peel: seed_suffix+="_loadpaced"
+    if args.fixed_upstream: seed_suffix+=f"_alignedfixedup{args.fixed_upstream}"
+    if args.guide_cutback_mm: seed_suffix+=f"_cutback{args.guide_cutback_mm:g}"
+    if args.wait_outside: seed_suffix+="_waitoutside"
+    if args.park_index: seed_suffix+="_parkindex"
+    if args.early_index_guard: seed_suffix+="_earlyindex_until_entry"
+    if args.slotted_tray: seed_suffix+="_slottedtray"
+    if args.drum_guard: seed_suffix+="_drumguard"
+    if args.landing_shelf: seed_suffix+="_landingshelf"
+    if args.rolled_edge: seed_suffix+="_rolledhem"
+    if args.patch_lift: seed_suffix+="_patchlift"
+    if args.peel_pickup: seed_suffix+="_peelpull"
+    if args.pinch_force_n: seed_suffix+=f"_patchload{args.pinch_force_n:g}"
+    if args.radial_entry_mm: seed_suffix+=f"_radialentry{args.radial_entry_mm:g}"
+    if args.follow_pickup: seed_suffix+="_followpickup"
+    if args.track_tail_frame: seed_suffix+="_tracktailframe"
+    if args.guide_row: seed_suffix+=f"_upstream{args.guide_row}"
+    if args.surface_lift: seed_suffix+="_surfacelift"
+    if args.contact_lift: seed_suffix+="_contactlift_gaptrace_simultaneous3"
+    if args.retain_preload: seed_suffix+="_retainpreload"
+    if args.folded_tab: seed_suffix+="_foldedtab"
+    if args.index_edge: seed_suffix+=f"_indexedge{args.index_edge:g}"
+    if args.pinch_snapshot: seed_suffix+="_pinchsample"
+    if args.pregrasp_snapshot_s is not None: seed_suffix+=f"_early{args.pregrasp_snapshot_s:g}"
+    if args.park_at_handle: seed_suffix+="_handlepark"
+    if args.park_spare: seed_suffix+="_parkspare"
+    if args.guide_clearance: seed_suffix+="_guideclear"
+    if args.entry_clearance: seed_suffix+="_entryclear"
+    if args.pinch_handoff: seed_suffix+="_handleslipaudit_jointmapped"
+    if args.planned_entry: seed_suffix+="_plannedentry_lifthandoff_"+hashlib.sha256(args.planned_entry.read_bytes()).hexdigest()[:12]
+    if args.entry_offset_mm is not None: seed_suffix+=f"_at{args.entry_offset_mm:g}mm"
+    if args.planned_entry_force: seed_suffix+="_faceforce_untilpickup"
+    if args.planned_tip_servo: seed_suffix+="_tipservo_tangent"
+    if args.steady_offer: seed_suffix+="_steadyoffer"
+    if args.carrier_com: seed_suffix+="_carriercom"
+    if args.phase_balance: seed_suffix+="_phasebalance"
+    if args.guide_channel: seed_suffix+="_channel"
+    if args.inner_clip: seed_suffix+="_innerclip"
+    if args.narrow_guide: seed_suffix+="_narrowguide"
+    if args.edge_tray: seed_suffix+="_edgetray"
+    if args.tab_offset_mm!=10.: seed_suffix+=f"_taboffset{args.tab_offset_mm:g}"
+    if args.wound_stance: seed_suffix+="_woundstance"
+    if args.present_height_mm: seed_suffix+=f"_presentup{args.present_height_mm:g}"
+    if args.carrier_wrench: seed_suffix+="_carrierwrench"
+    if args.predict_lead: seed_suffix+="_predictlead"
+    if args.present_lead: seed_suffix+="_presentlead"
+    if args.bedside_wrap: seed_suffix+="_bedsidewrap"
+    if args.ankle_damping: seed_suffix+="_ankledamp"
+    if args.coupled_carrier: seed_suffix+="_coupledcarrier"
+    if args.soft_servo_tracking: seed_suffix+="_softservo"
+    if args.presentation_tray: seed_suffix+="_leadtray"
+    if args.catch_tray: seed_suffix+="_catchtray"
+    if args.pad_force_follow: seed_suffix+="_padforcefollow"
+    if args.wound_guide: seed_suffix+="_woundguide"
+    if args.lead_rows: seed_suffix+=f"_lead{args.lead_rows}"
+    if args.hanging_lead: seed_suffix+="_hanging"
+    if args.register_receiver: seed_suffix+="_reg"
+    if args.carrier_stance: seed_suffix+=f"_carrierstance{args.carrier_stance:g}"
+    if args.hold_tail: seed_suffix+="_holdtail"
+    if args.approach_mm: seed_suffix+=f"_approach{args.approach_mm:g}"
+    if args.anchor_gain: seed_suffix+=f"_anchor{args.anchor_gain:g}"
+    if args.roll_down: seed_suffix+="_rolldown"
+    if args.verified_transfer: seed_suffix+="_verified"
+    if args.seating_feedback: seed_suffix+="_seatint"
+    if args.pinch_preload_n: seed_suffix+=f"_preload{args.pinch_preload_n:g}"
+    if args.torsion_radius_mm: seed_suffix+=f"_torsion{args.torsion_radius_mm:g}"
+    if args.hang_angle: seed_suffix+=f"_hang{args.hang_angle:g}"
+    if args.finger_seats_mm: seed_suffix+=f"_seats{args.finger_seats_mm:g}"
+    if args.finger_seats_mm and args.seat_clearance_mm!=.5: seed_suffix+=f"_gap{args.seat_clearance_mm:g}"
+    if args.screen_prepress: seed_suffix+="_screen"
     if args.restore_grip_frame: seed_suffix+="_restore"
-    (OUT/f"dressing_wound_free_delivery{seed_suffix}.json").write_text(json.dumps(evidence,indent=2)+"\n")
+    report_name=f"dressing_wound_free_delivery{seed_suffix}.json"
+    if len(report_name)>240 or args.carrier_stance:
+        evidence["configuration_suffix"]=seed_suffix
+        digest=hashlib.sha256(seed_suffix.encode()).hexdigest()[:16]
+        report_name=f"loaded_delivery_trial_{digest}.json"
+    (OUT/report_name).write_text(json.dumps(evidence,indent=2)+"\n")
     raise SystemExit(0)
 if args.screen_dressing_placement:
     if args.wrist_grip_bank:

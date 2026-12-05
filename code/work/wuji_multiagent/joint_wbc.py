@@ -17,6 +17,9 @@ class JointWBC:
   self.disabled_pressure_agents=set();self.backend='CLARABEL';self.force_control_indices=set();self.hard_hand_indices=set();self.world_force_targets={};self.world_force_command={};self.last_tau=np.zeros(m.nu);self.flex_contact_acceleration_weight=10.
   self.forearm_contact_force_limit_n=None
   self.forearm_finger_force_limit_n=None
+  self.support_normal_distribution=None
+  self.balance_com=None
+  self.balance_com_weight=8000.
   self.support_palm_force_goal_n=None
   self.dressing_contact_normal_goal_n=None
   self.dressing_digit_normal_goals_n=None
@@ -25,6 +28,11 @@ class JointWBC:
   self.dressing_lateral_force_target_n=None
   self.tip_position_targets={}
   self.tip_reference_body_ids = {}
+  self.skin_normal_goal_n=None
+  self.robot_clearance=None
+  self.clearance_rows=8
+  self.measured_cloth_force=None
+  self.soft_servo_tracking=False
   self.palm_world_position_targets={}
   self.palm_world_rotation_targets={}
   self.tip_position_weight=1000.
@@ -124,14 +132,19 @@ class JointWBC:
    raise ValueError('Flex measured-force prior weight must be finite and nonnegative')
   if nc==0:raise RuntimeError('No physical supporting contacts')
   tip_names=tuple(sorted(self.tip_position_targets))
-  task_dim=self.task_dim+3*len(tip_names)
+  task_dim=self.task_dim+3*len(tip_names)+(2 if self.balance_com is not None else 0)
   mask=np.flatnonzero(np.isfinite(target));pad_flags=tuple(any(m.body(m.geom_bodyid[g]).name.endswith('_tip_sensor_frame') for g in (a,b)) and any(m.body(m.geom_bodyid[g]).name.startswith('shared_joystick') for g in (a,b)) for a,b in ids);fixed_hand=np.array([i for i in self.hand_indices if i not in self.force_control_indices],dtype=int);hard_hand=np.array(sorted(self.hard_hand_indices),dtype=int);forearm_flags=tuple(('manikin_forearm' in (m.geom(a).name,m.geom(b).name)) and any(m.body(m.geom_bodyid[g]).name.startswith('g1_a/wuji_left/') for g in (a,b)) for a,b in ids) if self.forearm_contact_force_limit_n is not None else tuple();finger_flags=tuple(('manikin_forearm' in (m.geom(a).name,m.geom(b).name)) and any(m.body(m.geom_bodyid[g]).name.startswith('g1_a/wuji_left/') and any(token in m.body(m.geom_bodyid[g]).name for token in ('finger','pinky','thumb')) for g in (a,b)) for a,b in ids) if self.forearm_finger_force_limit_n is not None else tuple();b_spool_flags=tuple(tuple('bandage_handle_prototype' in (m.geom(a).name,m.geom(b).name) and any(m.body(m.geom_bodyid[g]).name.startswith(f'g1_b/wuji_left/l_{digit}_') for g in (a,b)) for a,b in ids) for digit in ('thumb','index_finger')) if self.b_spool_contact_force_cap_n is not None else tuple();handle_stick_flags=tuple('bandage_handle_prototype' in (m.geom(a).name,m.geom(b).name) and any(m.body(m.geom_bodyid[g]).name.startswith(('g1_b/wuji_left/l_thumb_','g1_b/wuji_left/l_index_finger_')) for g in (a,b)) for a,b in ids) if self.b_handle_stick else tuple();key=(nc,tuple(mask),self.hand_position_mode,tuple(fixed_hand),tuple(hard_hand),pad_flags,forearm_flags,finger_flags,b_spool_flags,handle_stick_flags,self.b_handle_lift_min_n is not None,self.b_handle_lateral_force_target_n is not None,self.dressing_lift_min_n is not None,tip_names)
   flex_flags=tuple(any(flex_id>=0 for flex_id in d.contact[i].flex) for i in self.contact_indices)
+  if self.robot_clearance is not None: key+=('clearance',self.clearance_rows)
+  if self.balance_com is not None: key+=('support_com',)
   contact_weights=np.array([100. if pad_flags[row//3] or handle_stick_flags and handle_stick_flags[row//3] else self.flex_contact_acceleration_weight if flex_flags[row//3] else 10. for row in mask])
   if key not in self.cache:
    a=cp.Variable(m.nv);tau=cp.Variable(m.nu);f=cp.Variable(3*nc)
    P={name:cp.Parameter(shape) for name,shape in [('M',(m.nv,m.nv)),('h',(m.nv,)),('J',(3*nc,m.nv)),('target',(len(mask),)),('contact_weight',(len(mask),)),('desired',(m.nv,)),('lo',(m.nu,)),('hi',(m.nu,)),('mu',(nc,)),('forcegoal',(3*nc,)),('forceweight',(3*nc,)),('acc_weight',(m.nv,)),('acc_lo',(m.nv,)),('acc_hi',(m.nv,)),('taskJ',(task_dim,m.nv)),('tasktarget',(task_dim,)),('task_weight',(task_dim,)),('fixed_hand_tau',(len(self.hand_indices),)),('forearm_cap',()),('finger_forearm_cap',()),('b_spool_cap',()),('b_spool_up_coeff',(3*nc,)),('b_spool_up_min',()),('b_spool_lateral_coeff',(2,3*nc)),('b_spool_lateral_target',(2,)),('dressing_up_coeff',(3*nc,)),('dressing_up_min',()),('dressing_up_goal',())]}
    constraints=[P['M']@a+P['h']==self.B@tau+P['J'].T@f,tau>=P['lo'],tau<=P['hi'],a>=P['acc_lo'],a<=P['acc_hi']]
+   if self.robot_clearance is not None:
+    P['distance_J']=cp.Parameter((self.clearance_rows,m.nv)); P['distance_min']=cp.Parameter(self.clearance_rows)
+    constraints.append(P['distance_J']@a>=P['distance_min'])
 
    if self.hand_position_mode and len(hard_hand):constraints.append(tau[hard_hand]==P['fixed_hand_tau'][[int(np.flatnonzero(self.hand_indices==i)[0]) for i in hard_hand]])
    for c in range(nc):
@@ -153,15 +166,22 @@ class JointWBC:
    if self.hand_position_mode and len(fixed_hand):objective+=1e4*cp.sum_squares(tau[fixed_hand]-P['fixed_hand_tau'][[int(np.flatnonzero(self.hand_indices==i)[0]) for i in fixed_hand]])
    self.cache[key]=(cp.Problem(cp.Minimize(objective),constraints),P,a,tau,f)
   problem,P,a,tau,f=self.cache[key]
+  if self.robot_clearance is not None:
+   distance_J,distance_min=self.robot_clearance(d)
+   P['distance_J'].value=distance_J; P['distance_min'].value=distance_min
   M=np.empty((m.nv,m.nv))
   if hasattr(d,'qM'):mujoco.mj_fullM(m,M,d.qM)
   else:mujoco.mj_fullM(m,d,M)
   h=d.qfrc_bias-d.qfrc_passive
+  if self.measured_cloth_force is not None:
+   h=h-self.measured_cloth_force
   error=np.zeros(m.nv);mujoco.mj_differentiatePos(m,error,1.,d.qpos,self.qref)
   desired=self.kp*error+self.kd*(self.vref-d.qvel)+self.aref;lo,hi=self.actuator_limits(d)
   desired[self.act_vadr[self.hand_indices]]+=self.kp[self.act_vadr[self.hand_indices]]*self.hand_admittance_offset[self.hand_indices]/self.act_gear[self.hand_indices]
-  requested_hand_tau=np.clip(m.actuator_gainprm[self.hand_indices,0]*self.hand_commands[self.hand_indices]+m.actuator_biasprm[self.hand_indices,0]+m.actuator_biasprm[self.hand_indices,1]*d.actuator_length[self.hand_indices]+m.actuator_biasprm[self.hand_indices,2]*d.actuator_velocity[self.hand_indices],lo[self.hand_indices],hi[self.hand_indices])
-  if self.hand_position_mode:
+  servo_reference=getattr(self,"last_applied_servo_reference",None)
+  if servo_reference is None:servo_reference=self.hand_commands[self.hand_indices]
+  requested_hand_tau=np.clip(m.actuator_gainprm[self.hand_indices,0]*servo_reference+m.actuator_biasprm[self.hand_indices,0]+m.actuator_biasprm[self.hand_indices,1]*d.actuator_length[self.hand_indices]+m.actuator_biasprm[self.hand_indices,2]*d.actuator_velocity[self.hand_indices],lo[self.hand_indices],hi[self.hand_indices])
+  if self.hand_position_mode and not self.soft_servo_tracking:
    for actuator in fixed_hand:
     if actuator in self.hard_hand_indices:continue
     requested=requested_hand_tau[int(np.flatnonzero(self.hand_indices==actuator)[0])];lo[actuator]=max(lo[actuator],requested-.03);hi[actuator]=min(hi[actuator],requested+.03)
@@ -212,6 +232,11 @@ class JointWBC:
     goals[k*3:k*3+3]=measured[:3]
     forceweight[k*3:k*3+3]=self.flex_measured_force_prior_weight
   if self.support_palm_force_goal_n is not None:
+   if self.skin_normal_goal_n is not None:
+    rows=[k for k,(ga,gb) in enumerate(ids) if {m.geom(ga).name,m.geom(gb).name}=={'manikin_forearm','dressing_pad_contact'}]
+    for k in rows:
+     goals[k*3]=self.skin_normal_goal_n/len(rows)
+     forceweight[k*3]=5.
    if not np.isfinite(self.support_palm_force_goal_n) or self.support_palm_force_goal_n<0:
     raise ValueError('Support palm force goal must be finite and nonnegative')
    palm=[];finger=[]
@@ -222,6 +247,18 @@ class JointWBC:
     elif any(n.startswith('g1_a/wuji_left/') and any(token in n for token in ('finger','pinky','thumb')) for n in names):finger.append(k)
    for k in palm:goals[k*3]=self.support_palm_force_goal_n/max(1,len(palm));forceweight[k*3]=5.
    for k in finger:goals[k*3]=0.;forceweight[k*3]=5.
+   if self.support_normal_distribution is not None and (palm or finger):
+    contacts={}
+    for k in palm+finger:
+     name=next(m.body(m.geom_bodyid[g]).name for g in ids[k] if m.body(m.geom_bodyid[g]).name.startswith("g1_a/wuji_left/"))
+     contacts.setdefault(name,[]).append(k)
+    load={name:max(.01,self.support_normal_distribution.get(name,0.)) for name in contacts}
+    total=sum(load.values())
+    for name,indices in contacts.items():
+     goal=self.support_palm_force_goal_n*load[name]/total
+     if name!="g1_a/wuji_left/l_wrist": goal=min(goal,self.forearm_finger_force_limit_n or goal)
+     for k in indices: goals[k*3]=goal/len(indices)
+
   if self.dressing_contact_normal_goal_n is not None:
    if not np.isfinite(self.dressing_contact_normal_goal_n) or self.dressing_contact_normal_goal_n<0:
     raise ValueError('Dressing contact normal goal must be finite and nonnegative')
@@ -353,11 +390,24 @@ class JointWBC:
     jdp -= reference_jac_dot
    taskJs.append(jp)
    taskTargets.append(80*(desired_tip-d.xpos[bid])-18*(jp@d.qvel)-jdp@d.qvel)
+  if self.balance_com is not None:
+   root,members,home=self.balance_com
+   jac=np.zeros((3,m.nv))
+   mujoco.mj_jacSubtreeCom(m,d,jac,root)
+   vel=jac[:2]@d.qvel
+   bias=np.zeros(2);dot=np.zeros_like(jac)
+   for body in members:
+    mujoco.mj_jacDot(m,d,dot,None,d.xipos[body],body)
+    bias+=m.body_mass[body]*(dot[:2]@d.qvel)
+   bias/=m.body_subtreemass[root]
+   desired_com=np.clip(20.*(home-d.subtree_com[root,:2])-8.*vel,-3.,3.)
+   taskJs.append(jac[:2]);taskTargets.append(desired_com-bias)
   taskJ=np.concatenate(taskJs);tasktarget=np.concatenate(taskTargets)
   task_weights=np.concatenate(
    [np.r_[np.full(3,np.sqrt(pos)),np.full(3,np.sqrt(rot))]
     for pos,rot in zip(self.palm_position_weights,self.palm_rotation_weights)]
    +[np.full(3,np.sqrt(self.tip_position_weight)) for _ in tip_names])
+  if self.balance_com is not None: task_weights=np.r_[task_weights,np.full(2,np.sqrt(self.balance_com_weight))]
   P['dressing_up_goal'].value=(float(self.dressing_up_force_goal_n)
        if self.dressing_up_force_goal_n is not None else 0.)
   P['dressing_up_weight'].value=25. if self.dressing_up_force_goal_n is not None else 0.
@@ -377,12 +427,22 @@ class JointWBC:
   elif self.backend=='OSQP':
    try:problem.solve(solver='OSQP',eps_abs=1e-7,eps_rel=1e-8,max_iter=20000,warm_start=True,polishing=True)
    except cp.error.SolverError:fallback=True;clarabel_solve()
+  elif self.backend in ('FEASIBILITY','TRACKING_LP'):
+   # All constraints, including the friction pyramids, are polyhedral.
+   # Preserve them when contact switches make the weighted QP ill-conditioned.
+   cost=cp.norm_inf(cp.multiply(1/np.maximum(hi-lo,1.),tau-self.last_tau))+.001*cp.norm_inf(a-desired)+.0001*cp.norm1(f)
+   if self.backend=='TRACKING_LP':
+    cost+=cp.norm1(cp.multiply(task_weights,taskJ@a-tasktarget))+.1*cp.norm1(cp.multiply(contact_weights,J[mask]@a-target[mask]))
+   recovery=cp.Problem(cp.Minimize(cost),problem.constraints)
+   recovery.solve(solver='SCIPY',scipy_options={'method':'highs'})
+   problem=recovery
   else:clarabel_solve()
   def valid_solution():
    self.last_qp_constraint_violation=float('inf')
    if (not direct_success and problem.status not in ('optimal','optimal_inaccurate')) or tau.value is None or a.value is None or f.value is None:return False,float('inf')
    residual=float(np.max(np.abs(M@a.value+h-self.B@tau.value-J.T@f.value)));force=f.value.reshape(-1,3);viol=max(0.,float(np.max(lo-tau.value)),float(np.max(tau.value-hi)),float(np.max(-force[:,0])),float(np.max(np.abs(force[:,1:]).sum(axis=1)-mus*force[:,0])),float(np.max(force[:,0]-1000.)),float(np.max(acc_lo-a.value)),float(np.max(a.value-acc_hi)))
    if any(forearm_flags):viol=max(viol,float(sum(force[c,0] for c,flag in enumerate(forearm_flags) if flag)-P['forearm_cap'].value))
+   if self.robot_clearance is not None: viol=max(viol,float(np.max(distance_min-distance_J@a.value)))
    if any(finger_flags):viol=max(viol,float(sum(force[c,0] for c,flag in enumerate(finger_flags) if flag)-P['finger_forearm_cap'].value))
    if self.b_handle_lift_min_n is not None:viol=max(viol,float(P['b_spool_up_min'].value-spool_up_coeff@f.value))
    if self.dressing_lift_min_n is not None:viol=max(viol,float(P['dressing_up_min'].value-dressing_up_coeff@f.value))
@@ -391,7 +451,12 @@ class JointWBC:
    return residual<=1e-4 and viol<=self.max_qp_constraint_violation,residual
   valid,residual=valid_solution()
   if not valid and self.backend in ('OSQP','DIRECT'):fallback=True;direct_success=False;clarabel_solve();valid,residual=valid_solution()
-  if not valid:raise RuntimeError('WBC invalid '+str(problem.status)+' residual '+str(residual)+' constraint violation '+str(self.last_qp_constraint_violation))
+  if not valid:
+   detail=''
+   if np.any(acc_lo>acc_hi):
+    dof=int(np.argmax(acc_lo-acc_hi))
+    detail=f' empty acceleration interval at {m.joint(m.dof_jntid[dof]).name}: [{acc_lo[dof]:.3f},{acc_hi[dof]:.3f}]'
+   raise RuntimeError('WBC invalid '+str(problem.status)+' residual '+str(residual)+' constraint violation '+str(self.last_qp_constraint_violation)+detail)
   if fallback:used_backend='CLARABEL_fallback'
   solve_wall=time.perf_counter()-solve_started
   self.hand_tau_correction[:]=0.
