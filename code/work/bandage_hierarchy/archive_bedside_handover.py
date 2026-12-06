@@ -85,6 +85,8 @@ with ZipFile(media/(prefix+"_evidence.zip"),"w",ZIP_DEFLATED) as bundle:
                             (pair[2] for step in pin_audit[stage] for pair in step["contacts"]),default=0.)
             pin_removed=(pin_audit.get("initial_threaded") and pin_audit.get("lifted_clear_under_grasp_s") is not None)
             row["loaded_handoff_and_lift_pass"]=bool(
+                ("_outboardeyelet" not in config or (len(pin_audit.get("initial_sweep",[]))==21 and
+                 all(not point["contacts"] for point in pin_audit["initial_sweep"]))) and
                 ("_parkingeyelet" not in config or pin_removed) and
                 row["reception_under_5mm_with_continuous_pressure_and_clearance"] and
                 t.get("web_crossed_tray") is False and

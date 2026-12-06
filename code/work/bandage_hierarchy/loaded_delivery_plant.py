@@ -550,7 +550,7 @@ def stage_receiver(m,d,register=False,presentation_m=.14,lead_rows=0,pregrasp=Fa
 
 
 class LoadedDeliveryPlant:
-    def __init__(self, scene, rigid, state,lead_rows=0,pull_tab=False,physical_snap=False,presentation_tray=False,catch_tray=False,hanging=False,feed_guide=False,tab_offset=.010,precut=False,fit_strip=False,dress_fit=False,pickup_rest=False,guide_channel=False,inner_clip=False,edge_tray=False,narrow_guide=False,folded_tab=False,guide_cutback_mm=0.,slotted_tray=False,guide_row=8,rolled_edge=False,landing_shelf=False,fixed_upstream=0,thin_jaw=False,outlet_tray=False,catch_pocket=False,overhang_mm=0.,open_side=False,tab_detent=False,rear_span_mm=0.,rail_setback_mm=0.,fixed_relief_mm=0.,tray_depth_mm=0.,thumb_notch=False,backing_cradle=False,parking_eyelet=False,pull_lip=False,guided_pin=False,bearing_pin=False,outboard_eyelet=False):
+    def __init__(self, scene, rigid, state,lead_rows=0,pull_tab=False,physical_snap=False,presentation_tray=False,catch_tray=False,hanging=False,feed_guide=False,tab_offset=.010,precut=False,fit_strip=False,dress_fit=False,pickup_rest=False,guide_channel=False,inner_clip=False,edge_tray=False,narrow_guide=False,folded_tab=False,guide_cutback_mm=0.,slotted_tray=False,guide_row=8,rolled_edge=False,landing_shelf=False,fixed_upstream=0,thin_jaw=False,outlet_tray=False,catch_pocket=False,overhang_mm=0.,open_side=False,tab_detent=False,rear_span_mm=0.,rail_setback_mm=0.,fixed_relief_mm=0.,tray_depth_mm=0.,thumb_notch=False,backing_cradle=False,parking_eyelet=False,pull_lip=False,guided_pin=False,bearing_pin=False,outboard_eyelet=False,swivel_eyelet=False,tab_saddle=False):
         root=copy.deepcopy(scene)
         spool=root.find(".//body[@name='bandage_spool']")
         center=state.body("bandage_spool").xpos
@@ -859,9 +859,19 @@ class LoadedDeliveryPlant:
                     edge_y=-np.linalg.norm(hole-attachment)
                     rim_parts=(("stem",0.,edge_y+.5*stem_span,.0015,.5*stem_span+.0005),*rim_parts[1:])
                 working_face=dict(priority="1",solref=".003 1",solimp=".98 .999 .0005") if bearing_pin else {}
+                ring_body=tab
+                ring_origin=edge
+                if swivel_eyelet:
+                    # Passive rotational freedom at the strap attachment prevents web tilt
+                    # from wedging the bearing. The translation of the eyelet remains coupled.
+                    pivot_local=orient.T@(attachment-edge)
+                    ring_body=ET.SubElement(tab,"body",name="free_lead_grip_tab_swivel",pos=values(pivot_local))
+                    ET.SubElement(ring_body,"joint",name="eyelet_pivot",type="ball",limited="true",
+                                  range="0 .8",damping=".00018",stiffness=".0003")
+                    ring_origin=attachment
                 for part,dx,dy,sx,sy in rim_parts:
-                    local=orient.T@(hole+dx*along+dy*side-edge)
-                    ET.SubElement(tab,"geom",type="box",name="pickup_eyelet_"+part,pos=values(local),
+                    local=orient.T@(hole+dx*along+dy*side-ring_origin)
+                    ET.SubElement(ring_body,"geom",type="box",name="pickup_eyelet_"+part,pos=values(local),
                                   quat=values(local_quat),size=values((sx,sy,.001 if bearing_pin else .0007)),mass=str(8*sx*sy*.001*1200) if bearing_pin else ".00008",**working_face)
                 # The guided version seats the rim just above its base and gives it a
                 # longer free vertical stroke. Both the pin and the base remain fixed solids.
@@ -873,6 +883,19 @@ class LoadedDeliveryPlant:
                     ET.SubElement(root.find("worldbody"),"geom",type="box",name="bedside_lead_shelf_eyelet_"+part,
                                   pos=values(hole+np.array([0.,0.,dz])),quat=values(seat_quat),
                                   size=values((half,half,sz)),friction=".4 .002 .0001",**working_face)
+            if tab_saddle:
+                # Two low feet bear the lower corners of the grasp plate. The center and
+                # upper faces remain open to both digits and to upward extraction.
+                lower_axis=int(np.argmax(np.abs(orient[2,:2])))
+                transverse=1-lower_axis
+                lower=edge+tab_offset*x-.009*np.sign(orient[2,lower_axis])*orient[:,lower_axis]
+                foot_height=lower[2]-.009*abs(orient[2,transverse])-.002*abs(orient[2,2])-.0005
+                for sign in (-1,1):
+                    foot=lower+sign*.006*orient[:,transverse]
+                    foot[2]=foot_height-.002
+                    ET.SubElement(root.find("worldbody"),"geom",name=f"bedside_lead_shelf_tab_foot_{sign}",
+                                  type="box",size=".0025 .0025 .002",pos=values(foot),friction=".55 .002 .0001",
+                                  priority="1",solref=".003 1",solimp=".98 .999 .0005")
             # A reinforced upright grasp flap, attached at its lower edge to the same three cloth nodes.
             pad_pose=dict(pos=f"{tab_offset} 0 0")
             if folded_tab:
@@ -934,7 +957,7 @@ class LoadedDeliveryPlant:
         self.receiver_guards=None
         self.snapshot_check_state=None
         self.tab=self.model.geom("free_lead_grip_surface").id if pull_tab else None
-        self.tab_geoms={g for g in range(self.model.ngeom) if self.body_names[g]=="free_lead_grip_tab"}
+        self.tab_geoms={g for g in range(self.model.ngeom) if self.body_names[g].startswith("free_lead_grip_tab")}
         self.retainer_geoms={g for g in range(self.model.ngeom) if self.body_names[g].startswith("bedside_backing_jaw_")}
         if self.tab is not None:
             tip_mid=np.mean([self.data.body("g1_b/wuji_right/r_"+digit+"_tip_sensor_frame").xpos for digit in ("thumb","index_finger")],axis=0)
@@ -1343,7 +1366,7 @@ class LoadedDeliveryPlant:
             if self.arm in c.geom and any("/wuji_" in n for n in names): touches_band=True
             if any(n in ("bandage_spool","payout_drum","dressing_pad") for n in names) and any("/wuji_" in n for n in names):
                 touches_band=True
-            if any(n.startswith("snap_") or n=="free_lead_grip_tab" for n in names) and any("/wuji_" in n for n in names):
+            if any(n.startswith(("snap_","free_lead_grip_tab")) for n in names) and any("/wuji_" in n for n in names):
                 touches_band=True
                 for k in (0,1):
                     if not names[1-k].startswith("g1_b/wuji_right/r_"): continue

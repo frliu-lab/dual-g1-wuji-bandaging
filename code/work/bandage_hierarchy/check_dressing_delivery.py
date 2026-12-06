@@ -1106,7 +1106,7 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
             from loaded_delivery_plant import LoadedDeliveryPlant
             mujoco.mj_forward(m,d)
             plant=LoadedDeliveryPlant(scene,m,d,grip_trial.get("lead_rows",0),grip_trial.get("pull_tab",False),
-                                      grip_trial.get("bedside_wrap",False),grip_trial.get("presentation_tray",False),grip_trial.get("catch_tray",False),grip_trial.get("hanging_lead",False),grip_trial.get("feed_guide",False),grip_trial.get("tab_offset_mm",10.)*.001,grip_trial.get("precut_finish",False),grip_trial.get("fit_strip",False),grip_trial.get("dress_fit",False),grip_trial.get("pickup_rest",False),grip_trial.get("guide_channel",False),grip_trial.get("inner_clip",False),grip_trial.get("edge_tray",False),grip_trial.get("narrow_guide",False),grip_trial.get("folded_tab",False),grip_trial.get("guide_cutback_mm",0.),grip_trial.get("slotted_tray",False),grip_trial.get("guide_row",8),grip_trial.get("rolled_edge",False),grip_trial.get("landing_shelf",False),grip_trial.get("fixed_upstream",0),grip_trial.get("thin_jaw",False),grip_trial.get("outlet_tray",False),grip_trial.get("catch_pocket",False),grip_trial.get("overhang_mm",0.),grip_trial.get("open_side",False),grip_trial.get("tab_detent",False),grip_trial.get("rear_span_mm",0.),grip_trial.get("rail_setback_mm",0.),grip_trial.get("fixed_relief_mm",0.),grip_trial.get("tray_depth_mm",0.),grip_trial.get("thumb_notch",False),grip_trial.get("backing_cradle",False),grip_trial.get("parking_eyelet",False),grip_trial.get("pull_lip",False),grip_trial.get("guided_pin",False),grip_trial.get("bearing_pin",False),grip_trial.get("outboard_eyelet",False))
+                                      grip_trial.get("bedside_wrap",False),grip_trial.get("presentation_tray",False),grip_trial.get("catch_tray",False),grip_trial.get("hanging_lead",False),grip_trial.get("feed_guide",False),grip_trial.get("tab_offset_mm",10.)*.001,grip_trial.get("precut_finish",False),grip_trial.get("fit_strip",False),grip_trial.get("dress_fit",False),grip_trial.get("pickup_rest",False),grip_trial.get("guide_channel",False),grip_trial.get("inner_clip",False),grip_trial.get("edge_tray",False),grip_trial.get("narrow_guide",False),grip_trial.get("folded_tab",False),grip_trial.get("guide_cutback_mm",0.),grip_trial.get("slotted_tray",False),grip_trial.get("guide_row",8),grip_trial.get("rolled_edge",False),grip_trial.get("landing_shelf",False),grip_trial.get("fixed_upstream",0),grip_trial.get("thin_jaw",False),grip_trial.get("outlet_tray",False),grip_trial.get("catch_pocket",False),grip_trial.get("overhang_mm",0.),grip_trial.get("open_side",False),grip_trial.get("tab_detent",False),grip_trial.get("rear_span_mm",0.),grip_trial.get("rail_setback_mm",0.),grip_trial.get("fixed_relief_mm",0.),grip_trial.get("tray_depth_mm",0.),grip_trial.get("thumb_notch",False),grip_trial.get("backing_cradle",False),grip_trial.get("parking_eyelet",False),grip_trial.get("pull_lip",False),grip_trial.get("guided_pin",False),grip_trial.get("bearing_pin",False),grip_trial.get("outboard_eyelet",False),grip_trial.get("swivel_eyelet",False),grip_trial.get("tab_saddle",False))
             if grip_trial.get("lip_qp") or grip_trial.get("fixture_guard"):
                 previous_clearance=wbc.robot_clearance
                 wbc.clearance_rows=(8 if previous_clearance else 0)+3
@@ -1814,6 +1814,12 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                                     tray_lift=None
                                     lift_clock=0.
                             if tray_lift is not None:
+                                if grip_trial.get("qualify_pinch"):
+                                    ready=(plant.guide_pinch and min(plant.guide_load)>.35 and press_streak>0
+                                           and plant.opposed and max(handle_slip,spool_slip)<4.7)
+                                    stable_time=tray_lift.get("qualified_load_s",0.)+.005 if ready else 0.
+                                    tray_lift["qualified_load_s"]=stable_time
+                                    if stable_time>=.040: tray_lift["qualified"]=True
                                 secured=not grip_trial.get("surface_lift") or (plant.guide_pinch and min(plant.guide_load)>.12)
                                 if grip_trial.get("settle_pinch"):
                                     loaded=plant.guide_pinch and min(plant.guide_load)>.12
@@ -2033,6 +2039,14 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                                         if loaded and can_translate: tray_lift["transfer_travel"]=min(.04,tray_lift["transfer_travel"]+.005*.025)
                                         transport=tray_lift["transfer_travel"]*(tray_lift["transfer_direction"]+np.array([0.,0.,.45]))
                                         for name in endpoints[2:4]: wbc.palm_world_position_targets[name]+=transport
+                                if grip_trial.get("qualify_pinch") and not tray_lift.get("qualified"):
+                                    lift_clock=0.
+                                    tray_lift["pin_rise"]=0.
+                                    tray_lift["takeup"]=0.
+                                    tray_lift["slack_feed"]=0.
+                                    for palm_no,palm_name in enumerate(endpoints[2:4]):
+                                        wbc.palm_world_position_targets[palm_name]=tray_lift["origin"][palm_no].copy()
+                                        wbc.palm_world_rotation_targets[palm_name]=tray_lift["rot"][palm_no].copy()
                                 for name in list(wbc.tip_position_targets):
                                     if name.startswith("g1_b/wuji_right/"): del wbc.tip_position_targets[name]
                         if handoff_anchor is None and round(four_streak,9)>.080:
@@ -3143,6 +3157,16 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                             squeeze[k]=np.clip(squeeze[k]+dt*np.clip(.009*force_error,-.005,.008),-.0007,.0045)
                             normal_step=squeeze[k]*closure/(closure@closure+.00002)
                             cmd=tray_lift["commands"][slots]+np.clip(normal_step,-.18,.18)
+                            if grip_trial.get("qualify_pinch"):
+                                # Regulate pad force relative to the actual measured finger posture:
+                                # preserve the retained shape tangentially, and close only normally.
+                                q_now=d.qpos[wbc.act_qadr[group]]
+                                tracking=cmd-q_now
+                                axis=closure/max(np.linalg.norm(closure),1.e-8)
+                                tangential_step=tracking-axis*(axis@tracking)
+                                drive_n=np.clip(grip_trial["pinch_force_n"]+.8*force_error,0.,1.8)
+                                feedforward=closure*drive_n/(m.actuator_gainprm[group,0]*wbc.act_gear[group])
+                                cmd=q_now+tangential_step+feedforward+np.clip(normal_step,-.12,.12)
                         d.ctrl[group]=np.clip(cmd,*m.actuator_ctrlrange[group].T)
                 elif plant.guide_hold>0:
                     d.ctrl[motors]=np.clip(tray_lift["commands"],*m.actuator_ctrlrange[motors].T)
