@@ -2100,6 +2100,11 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                                         wbc.palm_world_rotation_targets[palm_name]=tray_lift["rot"][palm_no].copy()
                                 for name in list(wbc.tip_position_targets):
                                     if name.startswith("g1_b/wuji_right/"): del wbc.tip_position_targets[name]
+                        if grip_trial.get("stationary_carrier") and tray_lift is not None and not tray_lift.get("ring_above_pin") and handoff_anchor is None:
+                            # The receiver lifts first. Do not elevate the heavy roll while
+                            # the tail is pinned. Retain the measured carrier wrist pose.
+                            wbc.palm_world_position_targets[endpoints[2]]=tray_lift["origin"][0].copy()
+                            wbc.palm_world_rotation_targets[endpoints[2]]=tray_lift["rot"][0].copy()
                         if handoff_anchor is None and round(four_streak,9)>.080:
                             cross_section=skin_point.copy()
                             cross_section[:2]=0.
@@ -2364,7 +2369,8 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                         if balance_start is not None:
                             alpha=np.clip((t-balance_start)/.55,0.,1.)
                             wbc.balance_com_weight=8000.*alpha**2*(3.-2.*alpha)
-                    if plant and grip_trial.get("ankle_balance"):
+                    balance_active=not grip_trial.get("stationary_carrier") or first_lift is not None
+                    if plant and grip_trial.get("ankle_balance") and balance_active:
                         # Restore balance while approaching as well as while bearing the bandage load.
                         peak_speed=float(np.max(abs(d.qvel[roll_dofs])))
                         risk=float(np.clip((peak_speed-.3)/1.5,0.,1.))
@@ -3239,7 +3245,17 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                             rate=np.zeros(3) if previous[k] is None else (drift-previous[k])/dt
                             previous[k]=drift.copy()
                             shear=145.*drift+.6*rate
-                            shear+=np.array([0.,0.,.23])-inward*(.23*inward[2])
+                            if grip_trial.get("unload_terminal") and plant.guide_pinch:
+                                chord=plant.guide_points[0]-plant.guide_points[1]
+                                lever=plant.guide_points.mean(axis=0)-plant.data.geom_xpos[plant.tab]
+                                moment=plant.terminal_moment-np.cross(lever,plant.terminal_force)
+                                couple=np.cross(moment,chord)/max(.000025,chord@chord)
+                                transfer=.5*plant.terminal_force+(1.-2.*k)*couple
+                                shear+=transfer-inward*(inward@transfer)
+                                extra=np.clip(1.35*np.linalg.norm(shear)-plant.guide_load[k],0.,1.)
+                                cmd+=closure*extra/(m.actuator_gainprm[group,0]*wbc.act_gear[group])
+                            else:
+                                shear+=np.array([0.,0.,.23])-inward*(.23*inward[2])
                             shear*=min(1.,.8*min(plant.guide_load)/max(1.e-8,np.linalg.norm(shear)))
                             cmd+=J.T@shear/(m.actuator_gainprm[group,0]*wbc.act_gear[group])
                         if grip_trial.get("share_pin_load") and plant.guide_pinch and plant.opposed and press_streak>0:

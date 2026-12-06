@@ -875,7 +875,31 @@ class LoadedDeliveryPlant:
                     foot=plate-.0085*np.sign(orient[2,lower])*orient[:,lower]
                     attachment=foot.copy()
                     attachment[2]=min(foot[2]-.010,plate[2]-.021)
-                    hole=attachment+.009*side
+                    hole=attachment+.012*side
+                    # Mill a vertical clearance pocket for the lower guide through
+                    # the neighboring tray rail. Preserve all material around it.
+                    rail_frame=np.column_stack((direction,np.cross([0.,0.,1.],direction),[0.,0.,1.]))
+                    world=root.find("worldbody")
+                    for rail in list(world.findall("geom")):
+                        name=rail.get("name","")
+                        if not name.startswith("bedside_lead_shelf_rail"): continue
+                        base=np.fromstring(rail.get("pos"),sep=" ")
+                        half=np.fromstring(rail.get("size"),sep=" ")
+                        local=rail_frame.T@(hole-base)
+                        stem=rail_frame.T@(attachment-base)
+                        low=np.maximum(-half[:2],np.minimum(local[:2]-.014,stem[:2]-.003))
+                        high=np.minimum(half[:2],np.maximum(local[:2]+.014,stem[:2]+.003))
+                        if np.any(low>=high): continue
+                        rectangles=[(-half[0],low[0],-half[1],half[1]),(high[0],half[0],-half[1],half[1]),
+                                    (low[0],high[0],-half[1],low[1]),(low[0],high[0],high[1],half[1])]
+                        world.remove(rail)
+                        for n,(x0,x1,y0,y1) in enumerate(rectangles):
+                            if min(x1-x0,y1-y0)<.0001: continue
+                            piece=copy.deepcopy(rail)
+                            piece.set("name",f"{name}_pocket_{n}")
+                            piece.set("size"," ".join(map(str,[(x1-x0)/2,(y1-y0)/2,half[2]])))
+                            piece.set("pos"," ".join(map(str,base+rail_frame@[(x1+x0)/2,(y1+y0)/2,0.])))
+                            world.append(piece)
                     ends=np.r_[orient.T@(foot-edge),orient.T@(attachment-edge)]
                     ET.SubElement(tab,"geom",type="capsule",name="eyelet_lower_leg",
                                   fromto=" ".join(map(str,ends)),size=".0015",mass=".00025")
@@ -1320,6 +1344,8 @@ class LoadedDeliveryPlant:
         self.spool_material_n=0.
         self.cloth_fixture_n=0.
         self.fixture_resultant=np.zeros(3)
+        self.terminal_force=np.zeros(3)
+        self.terminal_moment=np.zeros(3)
         self.contact_generalized.fill(0)
         self.fixture_loads={}
         self.supported_material={}
@@ -1404,7 +1430,12 @@ class LoadedDeliveryPlant:
                 self.cloth_fixture_n+=max(0.,self.wrench[0])
                 name=next(self.model.geom(g).name for g in c.geom if self.model.geom(g).name.startswith(("bedside_","equipment_tray","manikin_chair","dressing_stage","floor")))
                 material_is_second=names[1].startswith(("snap_","free_lead_grip_tab"))
-                self.fixture_resultant+=(1. if material_is_second else -1.)*(c.frame.reshape(3,3).T@self.wrench[:3])
+                sign=1. if material_is_second else -1.
+                force=sign*(c.frame.reshape(3,3).T@self.wrench[:3])
+                self.fixture_resultant+=force
+                if self.face_grip and self.tab_geoms.intersection(c.geom):
+                    self.terminal_force+=force
+                    self.terminal_moment+=np.cross(c.pos-self.data.geom_xpos[self.tab],force)+sign*(c.frame.reshape(3,3).T@self.wrench[3:])
                 self.fixture_loads[name]=self.fixture_loads.get(name,0.)+max(0.,self.wrench[0])
                 component=next(n for n in names if n.startswith(("snap_","free_lead_grip_tab")))
                 self.supported_material[component]=self.supported_material.get(component,0.)+max(0.,self.wrench[0])

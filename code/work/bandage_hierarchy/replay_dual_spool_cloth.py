@@ -464,6 +464,8 @@ parser.add_argument("--fit-yoke-arm",action="store_true",help="Move the carrying
 parser.add_argument("--pickup-lane-mm",type=int,choices=(25,45,65))
 parser.add_argument("--ankle-balance",action="store_true")
 parser.add_argument("--arm-braking",action="store_true")
+parser.add_argument("--unload-terminal",action="store_true")
+parser.add_argument("--stationary-carrier",action="store_true")
 parser.add_argument("--axial-mount",action="store_true")
 parser.add_argument("--carry-patch",action="store_true")
 parser.add_argument("--clear-mount",action="store_true")
@@ -530,6 +532,8 @@ if args.docked_pickup and not (args.pickup_rest and args.lift_tail and args.asse
 if args.rear_span_mm and (not args.catch_pocket or args.open_side): parser.error("--rear-span-mm requires the two-rail pocket")
 if args.hold_aperture and not (args.patch_lift and args.pinch_force_n):
     parser.error("--hold-aperture requires loaded finger patches and a pinch force target")
+if args.unload_terminal and not args.carry_patch:
+    parser.error("--unload-terminal requires measured face patch tracking")
 if args.axial_mount and (not args.clear_mount or args.swivel_eyelet):
     parser.error("--axial-mount requires a fixed clearance-checked mount")
 if args.carry_patch and not (args.face_grip and args.hold_aperture and args.track_tail_frame and args.contact_lift):
@@ -1223,6 +1227,8 @@ if args.probe_dressing_delivery:
                 grip_trial["ankle_balance"]=args.ankle_balance
                 grip_trial["arm_braking"]=args.arm_braking
                 grip_trial["hold_aperture"]=args.hold_aperture
+                grip_trial["unload_terminal"]=args.unload_terminal
+                grip_trial["stationary_carrier"]=args.stationary_carrier
                 grip_trial["axial_mount"]=args.axial_mount
                 grip_trial["carry_patch"]=args.carry_patch
                 grip_trial["clear_mount"]=args.clear_mount
@@ -1532,7 +1538,9 @@ if args.probe_dressing_delivery:
     if args.ankle_balance: seed_suffix+="_anklebalance"
     if args.arm_braking: seed_suffix+="_armbraking"
     if args.hold_aperture: seed_suffix+="_holdaperture"
-    if args.axial_mount: seed_suffix+="_axialmount"
+    if args.unload_terminal: seed_suffix+="_unloadterminal"
+    if args.stationary_carrier: seed_suffix+="_stationarycarrier"
+    if args.axial_mount: seed_suffix+="_axialmount_pocket12"
     if args.carry_patch: seed_suffix+="_carrypatch"
     if args.clear_mount: seed_suffix+="_clearmount"
     if args.face_grip: seed_suffix+="_facegrip"
