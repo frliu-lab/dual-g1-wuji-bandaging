@@ -1523,7 +1523,7 @@ if args.probe_dressing_delivery:
     if args.bearing_pin: seed_suffix+="_bearingpin"
     if args.guided_pin: seed_suffix+="_guidedpin"
     if args.pull_lip: seed_suffix+="_pulllip"
-    if args.support_velocity: seed_suffix+="_supportvelocity"
+    if args.support_velocity: seed_suffix+="_supportvelocity_matched"
     if args.level_eyelet: seed_suffix+="_leveleyelet"
     if args.unload_pin: seed_suffix+="_unloadpin"
     if args.carry_velocity: seed_suffix+="_carryvelocity"

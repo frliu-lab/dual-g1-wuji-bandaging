@@ -2659,14 +2659,13 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                         # Feed forward the velocity of the supported forearm at the palm.
                         arm_frame=d.geom_xmat[arm].reshape(3,3)
                         wrist_goal=d.geom_xpos[arm]+arm_frame@support_anchor
-                        wrist_link=d.body(endpoints[0])
                         patient_jac=np.zeros((3,m.nv))
                         mujoco.mj_jac(m,d,patient_jac,None,wrist_goal,m.geom_bodyid[arm])
                         if plant.support>.25:
                             support_contact_velocity=arm_frame.T@plant.support_direction
                         if support_contact_velocity is not None:
                             direction=arm_frame@support_contact_velocity
-                            preload_error=1.5-plant.support
+                            preload_error=(grip_trial.get("support_hold_n") or 1.5)-plant.support
                             support_normal_offset=np.clip(support_normal_offset+.005*np.clip(.003*preload_error,-.003,.008),-.002,.005)
                             wbc.palm_world_position_targets[endpoints[0]]+=direction*support_normal_offset
                             velocity=patient_jac@d.qvel+direction*np.clip(.006*preload_error,-.008,.012)
