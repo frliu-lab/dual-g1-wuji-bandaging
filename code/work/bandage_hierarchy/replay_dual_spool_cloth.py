@@ -464,6 +464,7 @@ parser.add_argument("--fit-yoke-arm",action="store_true",help="Move the carrying
 parser.add_argument("--pickup-lane-mm",type=int,choices=(25,45,65))
 parser.add_argument("--ankle-balance",action="store_true")
 parser.add_argument("--arm-braking",action="store_true")
+parser.add_argument("--release-spare",action="store_true")
 parser.add_argument("--unload-terminal",action="store_true")
 parser.add_argument("--stationary-carrier",action="store_true")
 parser.add_argument("--axial-mount",action="store_true")
@@ -1227,6 +1228,7 @@ if args.probe_dressing_delivery:
                 grip_trial["ankle_balance"]=args.ankle_balance
                 grip_trial["arm_braking"]=args.arm_braking
                 grip_trial["hold_aperture"]=args.hold_aperture
+                grip_trial["release_spare"]=args.release_spare
                 grip_trial["unload_terminal"]=args.unload_terminal
                 grip_trial["stationary_carrier"]=args.stationary_carrier
                 grip_trial["axial_mount"]=args.axial_mount
@@ -1538,6 +1540,7 @@ if args.probe_dressing_delivery:
     if args.ankle_balance: seed_suffix+="_anklebalance"
     if args.arm_braking: seed_suffix+="_armbraking"
     if args.hold_aperture: seed_suffix+="_holdaperture"
+    if args.release_spare: seed_suffix+="_releasespare"
     if args.unload_terminal: seed_suffix+="_unloadterminal"
     if args.stationary_carrier: seed_suffix+="_stationarycarrier"
     if args.axial_mount: seed_suffix+="_axialmount_pocket12"

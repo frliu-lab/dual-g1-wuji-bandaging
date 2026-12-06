@@ -1199,6 +1199,16 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                     if motors and surfaces and targets:
                         brake_pairs.append((motors,[(g,h) for g in surfaces for h in targets]))
                         sweep_pairs.extend(brake_pairs[-1][1])
+            spare_pairs=[]
+            if grip_trial.get("release_spare"):
+                pm=plant.model
+                for digit in ("middle_finger","ring_finger","pinky"):
+                    prefix="g1_b/wuji_right/r_"+digit+"_"
+                    motors=[a for a in wbc.hand_indices if m.joint(m.actuator_trnid[a,0]).name.startswith(prefix)]
+                    surfaces=[g for g,n in enumerate(plant.body_names) if pm.geom_contype[g] and n.startswith(prefix)]
+                    targets=[g for g,n in enumerate(plant.body_names) if pm.geom_contype[g] and n.startswith("g1_b/wuji_left/")]
+                    pairs=[(g,h) for g in surfaces for h in (*targets,*plant.tab_geoms)]
+                    spare_pairs.append((motors,pairs))
             pin_pairs=set()
             if grip_trial.get("pin_approach"):
                 pm=plant.model
@@ -3592,10 +3602,18 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
             if plant and grip_trial.get("pressure_interlock") and offer_blend<1.:
                 d.ctrl[receive_motors]=parked_fingers+offer_blend*(d.ctrl[receive_motors]-parked_fingers)
             if plant and handoff_anchor is None:
-                for motors,pairs in brake_pairs:
+                active_pairs=brake_pairs+spare_pairs if first_lift is not None and spare_pairs else brake_pairs
+                for motors,pairs in active_pairs:
                     qthumb=d.qpos[wbc.act_qadr[motors]]
                     step=d.ctrl[motors]-qthumb
                     limits=[]
+                    if spare_pairs and first_lift is not None and any(motors is group for group,_ in spare_pairs):
+                        # Prune separated bounding spheres before narrow-phase distances.
+                        pair_ids=np.asarray(pairs)
+                        a,b=pair_ids.T
+                        spans=plant.data.geom_xpos[a]-plant.data.geom_xpos[b]
+                        radii=plant.model.geom_rbound[a]+plant.model.geom_rbound[b]+.015
+                        pairs=pair_ids[np.einsum("ij,ij->i",spans,spans)<radii*radii]
                     for g,fixed_lip in pairs:
                         witness=np.zeros(6)
                         gap=mujoco.mj_geomDistance(plant.model,plant.data,g,fixed_lip,.035,witness)
