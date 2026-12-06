@@ -550,7 +550,7 @@ def stage_receiver(m,d,register=False,presentation_m=.14,lead_rows=0,pregrasp=Fa
 
 
 class LoadedDeliveryPlant:
-    def __init__(self, scene, rigid, state,lead_rows=0,pull_tab=False,physical_snap=False,presentation_tray=False,catch_tray=False,hanging=False,feed_guide=False,tab_offset=.010,precut=False,fit_strip=False,dress_fit=False,pickup_rest=False,guide_channel=False,inner_clip=False,edge_tray=False,narrow_guide=False,folded_tab=False,guide_cutback_mm=0.,slotted_tray=False,guide_row=8,rolled_edge=False,landing_shelf=False,fixed_upstream=0,thin_jaw=False,outlet_tray=False,catch_pocket=False,overhang_mm=0.,open_side=False,tab_detent=False,rear_span_mm=0.,rail_setback_mm=0.,fixed_relief_mm=0.,tray_depth_mm=0.,thumb_notch=False,backing_cradle=False,parking_eyelet=False,pull_lip=False,guided_pin=False,bearing_pin=False,outboard_eyelet=False,swivel_eyelet=False,tab_saddle=False,relieved_seat=False):
+    def __init__(self, scene, rigid, state,lead_rows=0,pull_tab=False,physical_snap=False,presentation_tray=False,catch_tray=False,hanging=False,feed_guide=False,tab_offset=.010,precut=False,fit_strip=False,dress_fit=False,pickup_rest=False,guide_channel=False,inner_clip=False,edge_tray=False,narrow_guide=False,folded_tab=False,guide_cutback_mm=0.,slotted_tray=False,guide_row=8,rolled_edge=False,landing_shelf=False,fixed_upstream=0,thin_jaw=False,outlet_tray=False,catch_pocket=False,overhang_mm=0.,open_side=False,tab_detent=False,rear_span_mm=0.,rail_setback_mm=0.,fixed_relief_mm=0.,tray_depth_mm=0.,thumb_notch=False,backing_cradle=False,parking_eyelet=False,pull_lip=False,guided_pin=False,bearing_pin=False,outboard_eyelet=False,swivel_eyelet=False,tab_saddle=False,relieved_seat=False,clear_mount=False,axial_mount=False):
         root=copy.deepcopy(scene)
         spool=root.find(".//body[@name='bandage_spool']")
         center=state.body("bandage_spool").xpos
@@ -831,6 +831,30 @@ class LoadedDeliveryPlant:
                         side[2]=0.
                     side/=np.linalg.norm(side)
                     if side@(edge-center)<0: side=-side
+                if clear_mount:
+                    # Select a fixed mounting direction before constructing the plant.
+                    # Compare the pin head, seat and stem against oriented hand bounds.
+                    hands=[g for g in range(rigid.ngeom) if rigid.geom_contype[g] and
+                           "wuji_" in rigid.body(rigid.geom_bodyid[g]).name]
+                    basis=state.geom_xmat[hands].reshape(-1,3,3)
+                    bounds=rigid.geom_aabb[hands]
+                    origin=edge+x*.006+y*.006
+                    def score(direction):
+                        dist=.021
+                        for fc,extent in ((edge+x*length/2,(length/2,.008,.0007)),
+                                          (edge+x*tab_offset,(.009,.009,.002))):
+                            dist=max(dist,direction@(fc-origin)+np.abs(direction@orient)@extent+.012)
+                        minimum=np.inf
+                        for span,radius in ((.25*dist,.002),(.65*dist,.002),(dist,.011)):
+                            point=origin+span*direction
+                            local=np.einsum("ni,nij->nj",point-state.geom_xpos[hands],basis)-bounds[:,:3]
+                            ext=np.abs(local)-bounds[:,3:]
+                            gap=np.linalg.norm(np.maximum(0.,ext),axis=1)+np.minimum(0.,ext.max(axis=1))
+                            minimum=min(minimum,gap.min()-radius)
+                        return minimum-.08*dist
+                    cross=np.cross(np.array([0.,0.,1.]),side)
+                    candidates=[np.cos(a)*side+np.sin(a)*cross for a in np.arange(16)*np.pi/8]
+                    side=max(candidates,key=score)
                 along=np.cross(side,np.array([0.,0.,1.]))
                 seat_frame=np.column_stack((along,side,np.array([0.,0.,1.])))
                 attachment=edge+x*.006+y*.006
@@ -843,6 +867,18 @@ class LoadedDeliveryPlant:
                         outer=side@face_origin+np.abs(side@orient)@np.array(extent)
                         missing=outer+.012-side@hole
                         hole+=max(0.,missing)*side
+                if axial_mount:
+                    # Put the eyelet below the grasp to reduce the overturning moment.
+                    # A solid leg joins the plate to the near rim, leaving the hole open.
+                    plate=edge+x*tab_offset
+                    lower=int(np.argmax(np.abs(orient[2,:2])))
+                    foot=plate-.0085*np.sign(orient[2,lower])*orient[:,lower]
+                    attachment=foot.copy()
+                    attachment[2]=min(foot[2]-.010,plate[2]-.021)
+                    hole=attachment+.009*side
+                    ends=np.r_[orient.T@(foot-edge),orient.T@(attachment-edge)]
+                    ET.SubElement(tab,"geom",type="capsule",name="eyelet_lower_leg",
+                                  fromto=" ".join(map(str,ends)),size=".0015",mass=".00025")
                 seat_quat=np.empty(4)
                 mj.mju_mat2Quat(seat_quat,seat_frame.ravel())
                 local_quat=np.empty(4)
@@ -1043,6 +1079,7 @@ class LoadedDeliveryPlant:
         self.tail_shelf_n=0.
         self.terminal_skin_n=0.
         self.peak_tail_shelf_n=0.
+        self.face_grip=False
         self.guide_hold=0.
         self.guide_longest=0.
         self.guide_pinch=False
@@ -1351,6 +1388,7 @@ class LoadedDeliveryPlant:
                     for k,digit in enumerate(("thumb","index_finger")):
                         if self.body_names[geom].startswith("g1_b/wuji_right/r_"+digit+"_"):
                             mj.mj_contactForce(self.model,self.data,i,self.wrench)
+                            if self.face_grip: continue
                             guide_load[k]+=self.wrench[0]
                             self.required_normal[k]+=np.linalg.norm(self.wrench[1:3]/np.maximum(c.friction[:2],1.e-6))
                             if self.wrench[0]>0 and (self.digit_patch[k] is None or self.wrench[0]>self.digit_patch[k][0]):
@@ -1428,6 +1466,10 @@ class LoadedDeliveryPlant:
                 for k,digit in enumerate(("thumb","index_finger")):
                     if any(n.startswith("g1_b/wuji_right/r_"+digit+"_") for n in names):
                         mj.mj_contactForce(self.model,self.data,i,self.wrench)
+                        if self.face_grip:
+                            if self.tab not in c.geom or not any(g in self.receiver_surfaces[k] for g in c.geom): continue
+                            face=self.data.geom_xmat[self.tab].reshape(3,3)[:,2]
+                            if abs(face@c.frame[:3])<.80: continue
                         guide_load[k]+=self.wrench[0]
                         self.required_normal[k]+=np.linalg.norm(self.wrench[1:3]/np.maximum(c.friction[:2],1.e-6))
                         if self.wrench[0]>0 and (self.digit_patch[k] is None or self.wrench[0]>self.digit_patch[k][0]):

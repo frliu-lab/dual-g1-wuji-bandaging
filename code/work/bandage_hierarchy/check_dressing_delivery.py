@@ -1109,7 +1109,7 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
             from loaded_delivery_plant import LoadedDeliveryPlant
             mujoco.mj_forward(m,d)
             plant=LoadedDeliveryPlant(scene,m,d,grip_trial.get("lead_rows",0),grip_trial.get("pull_tab",False),
-                                      grip_trial.get("bedside_wrap",False),grip_trial.get("presentation_tray",False),grip_trial.get("catch_tray",False),grip_trial.get("hanging_lead",False),grip_trial.get("feed_guide",False),grip_trial.get("tab_offset_mm",10.)*.001,grip_trial.get("precut_finish",False),grip_trial.get("fit_strip",False),grip_trial.get("dress_fit",False),grip_trial.get("pickup_rest",False),grip_trial.get("guide_channel",False),grip_trial.get("inner_clip",False),grip_trial.get("edge_tray",False),grip_trial.get("narrow_guide",False),grip_trial.get("folded_tab",False),grip_trial.get("guide_cutback_mm",0.),grip_trial.get("slotted_tray",False),grip_trial.get("guide_row",8),grip_trial.get("rolled_edge",False),grip_trial.get("landing_shelf",False),grip_trial.get("fixed_upstream",0),grip_trial.get("thin_jaw",False),grip_trial.get("outlet_tray",False),grip_trial.get("catch_pocket",False),grip_trial.get("overhang_mm",0.),grip_trial.get("open_side",False),grip_trial.get("tab_detent",False),grip_trial.get("rear_span_mm",0.),grip_trial.get("rail_setback_mm",0.),grip_trial.get("fixed_relief_mm",0.),grip_trial.get("tray_depth_mm",0.),grip_trial.get("thumb_notch",False),grip_trial.get("backing_cradle",False),grip_trial.get("parking_eyelet",False),grip_trial.get("pull_lip",False),grip_trial.get("guided_pin",False),grip_trial.get("bearing_pin",False),grip_trial.get("outboard_eyelet",False),grip_trial.get("swivel_eyelet",False),grip_trial.get("tab_saddle",False),grip_trial.get("relieved_seat",False))
+                                      grip_trial.get("bedside_wrap",False),grip_trial.get("presentation_tray",False),grip_trial.get("catch_tray",False),grip_trial.get("hanging_lead",False),grip_trial.get("feed_guide",False),grip_trial.get("tab_offset_mm",10.)*.001,grip_trial.get("precut_finish",False),grip_trial.get("fit_strip",False),grip_trial.get("dress_fit",False),grip_trial.get("pickup_rest",False),grip_trial.get("guide_channel",False),grip_trial.get("inner_clip",False),grip_trial.get("edge_tray",False),grip_trial.get("narrow_guide",False),grip_trial.get("folded_tab",False),grip_trial.get("guide_cutback_mm",0.),grip_trial.get("slotted_tray",False),grip_trial.get("guide_row",8),grip_trial.get("rolled_edge",False),grip_trial.get("landing_shelf",False),grip_trial.get("fixed_upstream",0),grip_trial.get("thin_jaw",False),grip_trial.get("outlet_tray",False),grip_trial.get("catch_pocket",False),grip_trial.get("overhang_mm",0.),grip_trial.get("open_side",False),grip_trial.get("tab_detent",False),grip_trial.get("rear_span_mm",0.),grip_trial.get("rail_setback_mm",0.),grip_trial.get("fixed_relief_mm",0.),grip_trial.get("tray_depth_mm",0.),grip_trial.get("thumb_notch",False),grip_trial.get("backing_cradle",False),grip_trial.get("parking_eyelet",False),grip_trial.get("pull_lip",False),grip_trial.get("guided_pin",False),grip_trial.get("bearing_pin",False),grip_trial.get("outboard_eyelet",False),grip_trial.get("swivel_eyelet",False),grip_trial.get("tab_saddle",False),grip_trial.get("relieved_seat",False),grip_trial.get("clear_mount",False),grip_trial.get("axial_mount",False))
             if grip_trial.get("lip_qp") or grip_trial.get("fixture_guard"):
                 previous_clearance=wbc.robot_clearance
                 wbc.clearance_rows=(8 if previous_clearance else 0)+3
@@ -1199,6 +1199,20 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                     if motors and surfaces and targets:
                         brake_pairs.append((motors,[(g,h) for g in surfaces for h in targets]))
                         sweep_pairs.extend(brake_pairs[-1][1])
+            pin_pairs=set()
+            if grip_trial.get("pin_approach"):
+                pm=plant.model
+                left_pinky=[g for g,n in enumerate(plant.body_names) if pm.geom_contype[g] and n.startswith("g1_b/wuji_left/l_pinky_")]
+                peg=pm.geom("bedside_lead_shelf_eyelet_pin").id
+                for digit in ("thumb","index_finger","middle_finger"):
+                    prefix="g1_b/wuji_right/r_"+digit+"_"
+                    motors=[a for a in wbc.hand_indices if m.joint(m.actuator_trnid[a,0]).name.startswith(prefix)]
+                    surfaces=[g for g,n in enumerate(plant.body_names) if pm.geom_contype[g] and n.startswith(prefix)]
+                    targets=left_pinky if digit=="middle_finger" else [peg]
+                    pairs=[(g,h) for g in surfaces for h in targets]
+                    brake_pairs.append((motors,pairs))
+                    sweep_pairs.extend(pairs)
+                    pin_pairs.update(pairs)
             def protect_receiver_approach():
                 receiving_wrist_body=d.body(endpoints[3])
                 ref=wbc.palm_world_position_targets.get(endpoints[3],receiving_wrist_body.xpos)
@@ -1211,7 +1225,7 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                     gap=mujoco.mj_geomDistance(plant.model,plant.data,g,h,.045,pts)
                     if gap>=.045 or abs(gap)<1.e-9: continue
                     normal=(pts[:3]-pts[3:])/gap
-                    plane=.008-gap
+                    plane=(.0015 if (g,h) in pin_pairs else .008)-gap
                     planes.append((normal,plane))
                     if grip_trial.get("entry_arm_ik"):
                         jp=np.zeros((3,pm.nv)); jo=np.zeros_like(jp)
@@ -1251,6 +1265,7 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                 for name in wbc.tip_position_targets:
                     if name.startswith("g1_b/wuji_right/"):
                         wbc.tip_position_targets[name]=wbc.tip_position_targets[name]+correction
+            plant.face_grip=bool(grip_trial.get("face_grip"))
             plant.wound_local=skin_point.copy()
             plant.end_step_observation=bool(grip_trial.get("sampled_hands"))
             servo_ticks=max(1,round(.0005/dt))
@@ -1473,6 +1488,20 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                             lift_off=(1.-slide)*(.014*tangent)
                             aperture=half+.004-.0048*slide
                             straddle_goals=[(g,point,tab_pos+lift_off+sign*aperture*jaw) for sign,(g,point) in zip((-1.,1.),contacts)]
+                            if grip_trial.get("tracked_pinch"):
+                                for k,(sign,(geom,point)) in enumerate(zip((-1.,1.),contacts)):
+                                    relative=point-tab_pos
+                                    axial=sign*(relative@jaw)
+                                    edge=relative@tangent
+                                    if plant.guide_load[k]>.06 and axial>0.:
+                                        goal=point+sign*jaw*np.clip(.0009*(plant.guide_load[k]-.7),-.0008,.0006)
+                                    elif axial<half+.001 and edge<.012 and not outside:
+                                        goal=tab_pos+.014*tangent+(relative@jaw)*jaw
+                                    elif axial<half+.001 and not outside:
+                                        goal=tab_pos+.014*tangent+sign*(half+.002)*jaw
+                                    else:
+                                        goal=tab_pos+sign*(half-.0005)*jaw
+                                    straddle_goals[k]=(geom,point,goal)
                             if repair_stage is not None:
                                 index_contact=contacts[1][1]-tab_pos
                                 if repair_stage==0 and index_contact@tangent>.013: repair_stage=1
@@ -1483,6 +1512,19 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                             error=np.mean([target-point for _,point,target in straddle_goals],axis=0)
                             limit=.003 if repair_stage is not None else .025
                             wbc.palm_world_position_targets[guide_name]=guide.xpos+np.clip(error,-limit,limit)
+                            if grip_trial.get("contact_pivot") and (plant.guide_load>.08).sum()==1:
+                                # Use the measured contact as the center of wrist rotation.
+                                held=int(np.argmax(plant.guide_load))
+                                anchor=plant.guide_points[held]
+                                _,other,goal=straddle_goals[1-held]
+                                lever=other-anchor
+                                rotvec=np.cross(lever,goal-other)/max(.0001,lever@lever)
+                                rotvec*=min(1.,.08/max(1.e-8,np.linalg.norm(rotvec)))
+                                turn=Rotation.from_rotvec(rotvec)
+                                correction=straddle_goals[held][2]-contacts[held][1]
+                                correction*=min(1.,.001/max(1.e-8,np.linalg.norm(correction)))
+                                wbc.palm_world_position_targets[guide_name]=anchor+turn.apply(guide.xpos-anchor)+correction
+                                wbc.palm_world_rotation_targets[guide_name]=turn.as_matrix()@guide.xmat.reshape(3,3)
                         elif not receiver_enabled: straddle_ready=None
                         if grip_trial.get("reach_tail"):
                             # Keep the registered loaded palm stationary while B turns to reach the strip.
@@ -1692,6 +1734,10 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                                 name=m.body(body).name
                                 wbc.tip_reference_body_ids[name]=m.geom_bodyid[arm]
                                 wbc.tip_position_targets[name]=d.geom_xpos[arm]+basis@pt
+                                if grip_trial.get("tracked_pinch") and grip_trial.get("marked_press"):
+                                    # Keep the loaded finger targets consistent with the wrist
+                                    # correction. The dressing moves tangentially as the arm settles.
+                                    wbc.tip_position_targets[name]+=parked_adjustment+np.clip(.5*offset,-.003,.003)
                         if press and grip_trial.get("grip_slip_feedback"):
                             wbc.dressing_lift_min_n=None
                             wbc.dressing_up_force_goal_n=None
@@ -1782,6 +1828,8 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                                         tray_lift["origin"]=[d.body(n).xpos.copy() for n in names]
                                         tray_lift["rot"]=[d.body(n).xmat.reshape(3,3).copy() for n in names]
                                     tab_R=plant.data.geom_xmat[plant.tab].reshape(3,3)
+                                    if grip_trial.get("carry_patch"):
+                                        tray_lift["pad_in_palm"]=(plant.guide_points-guide.xpos)@guide.xmat.reshape(3,3)
                                     tray_lift["material_points"]=(plant.guide_points-plant.data.geom_xpos[plant.tab])@tab_R
                                     tray_lift["material_normals"]=plant.guide_normals@tab_R
                                     tray_lift["tab_origin"]=plant.data.geom_xpos[plant.tab].copy()
@@ -2926,6 +2974,8 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                             d.ctrl[indices]=np.clip(d.ctrl[indices]+correction/m.actuator_gainprm[indices,0],*m.actuator_ctrlrange[indices].T)
                             if fingertip in support_targets:
                                 target=d.geom_xpos[arm]+d.geom_xmat[arm].reshape(3,3)@support_targets[fingertip]
+                                if grip_trial.get("pin_approach") and grip_trial.get("marked_press") and parked is not None:
+                                    target+=parked_adjustment
                                 J=jac[:,fv[slots]]
                                 error=target-d.xpos[fingertip]
                                 step=J.T@np.linalg.solve(J@J.T+.00003*np.eye(3),error)
@@ -3153,6 +3203,14 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                             # normal closure; tangential tracking of the stationary fabric
                             # otherwise allows the wrist to rise while the pads remain behind.
                             inward=guide.xmat.reshape(3,3)@tray_lift["normal_local"][:,k]
+                            if grip_trial.get("face_grip"):
+                                patch_name,local,*_=tray_lift["patches"][k]
+                                link=d.body(patch_name)
+                                point=link.xpos+link.xmat.reshape(3,3)@local
+                                mujoco.mj_jac(m,d,jac,None,point,link.id)
+                                J=jac[:,wbc.act_vadr[group]]
+                                axis=plant.data.geom_xmat[plant.tab].reshape(3,3)[:,2]
+                                inward=axis*np.sign(inward@axis)
                             closure=inward@J
                             squeeze=tray_lift.setdefault("squeeze",np.zeros(2))
                             force_error=grip_trial["pinch_force_n"]-plant.guide_load[k]
@@ -3169,6 +3227,21 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                                 drive_n=np.clip(grip_trial["pinch_force_n"]+.8*force_error,0.,1.8)
                                 feedforward=closure*drive_n/(m.actuator_gainprm[group,0]*wbc.act_gear[group])
                                 cmd=q_now+tangential_step+feedforward+np.clip(normal_step,-.12,.12)
+                        if grip_trial.get("carry_patch") and tray_lift["patches"][k] is not None:
+                            basis=guide.xmat.reshape(3,3)
+                            wanted=guide.xpos+basis@tray_lift["pad_in_palm"][k]
+                            material=plant.data.geom_xpos[plant.tab]+plant.data.geom_xmat[plant.tab].reshape(3,3)@tray_lift["material_points"][k]
+                            # Correct relative motion at the fabric, limiting the commanded
+                            # shear to a fraction of the weaker measured normal load.
+                            drift=wanted-material
+                            drift-=inward*(inward@drift)
+                            previous=tray_lift.setdefault("shear_error",[None,None])
+                            rate=np.zeros(3) if previous[k] is None else (drift-previous[k])/dt
+                            previous[k]=drift.copy()
+                            shear=145.*drift+.6*rate
+                            shear+=np.array([0.,0.,.23])-inward*(.23*inward[2])
+                            shear*=min(1.,.8*min(plant.guide_load)/max(1.e-8,np.linalg.norm(shear)))
+                            cmd+=J.T@shear/(m.actuator_gainprm[group,0]*wbc.act_gear[group])
                         if grip_trial.get("share_pin_load") and plant.guide_pinch and plant.opposed and press_streak>0:
                             # The digit pair takes over the measured vertical reaction at
                             # the fixture. Only real servo torques are applied to the fingers.
@@ -3521,7 +3594,7 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                         if motors is yielding_middle and (gap>.012 or gap+.035*min(0.,gap_rate)>.0035): continue
                         # Account for the already-moving finger as well as the incoming guide.
                         required=.006-gap+.075*max(0.,-gap_rate)
-                        if motors is pinch_clearance_motors:
+                        if motors is pinch_clearance_motors or (g,fixed_lip) in pin_pairs:
                             required=.0015-gap+.025*max(0.,-gap_rate)
                             if required<=0 and grad@step>=required: continue
                         limits.append((grad,required))
@@ -3760,7 +3833,8 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                 guide_clear=not grip_trial.get("receiver_clearance") or plant.guide_core_overlap<=0
                 undocked=not grip_trial.get("docked_pickup") or (plant.rest_force<.005 and d.xpos[reel_body,2]-initial[reel+2]>=.008)
                 eyelet_free=(crossing_seen and clear and pin_audit.get("initial_centerline_threaded",False)) if grip_trial.get("trace_unthread") else (not grip_trial.get("bearing_pin") or pin_audit["lifted_clear_under_grasp_s"] is not None)
-                four_streak=four_streak+dt if eyelet_free and undocked and combined_streak>0 and handle_slip<=5. and plant.guide_pinch and plant.cross_depth<=0 and guide_clear and plant.tail_shelf_n<.01 and (not grip_trial.get("assembly_load") or plant.cloth_fixture_n<.01) else 0.
+                tray_clear=not grip_trial.get("trace_unthread") or simultaneous_clear>0
+                four_streak=four_streak+dt if tray_clear and eyelet_free and undocked and combined_streak>0 and handle_slip<=5. and plant.guide_pinch and plant.cross_depth<=0 and guide_clear and plant.tail_shelf_n<.01 and (not grip_trial.get("assembly_load") or plant.cloth_fixture_n<.01) else 0.
                 longest_four=max(longest_four,four_streak)
             else: four_streak=0.
             if release_started is None:

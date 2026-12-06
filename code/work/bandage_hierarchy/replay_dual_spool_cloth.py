@@ -464,6 +464,13 @@ parser.add_argument("--fit-yoke-arm",action="store_true",help="Move the carrying
 parser.add_argument("--pickup-lane-mm",type=int,choices=(25,45,65))
 parser.add_argument("--ankle-balance",action="store_true")
 parser.add_argument("--arm-braking",action="store_true")
+parser.add_argument("--axial-mount",action="store_true")
+parser.add_argument("--carry-patch",action="store_true")
+parser.add_argument("--clear-mount",action="store_true")
+parser.add_argument("--face-grip",action="store_true")
+parser.add_argument("--contact-pivot",action="store_true")
+parser.add_argument("--pin-approach",action="store_true")
+parser.add_argument("--tracked-pinch",action="store_true")
 parser.add_argument("--trace-unthread",action="store_true")
 parser.add_argument("--share-pin-load",action="store_true")
 parser.add_argument("--relieved-seat",action="store_true")
@@ -523,6 +530,12 @@ if args.docked_pickup and not (args.pickup_rest and args.lift_tail and args.asse
 if args.rear_span_mm and (not args.catch_pocket or args.open_side): parser.error("--rear-span-mm requires the two-rail pocket")
 if args.hold_aperture and not (args.patch_lift and args.pinch_force_n):
     parser.error("--hold-aperture requires loaded finger patches and a pinch force target")
+if args.axial_mount and (not args.clear_mount or args.swivel_eyelet):
+    parser.error("--axial-mount requires a fixed clearance-checked mount")
+if args.carry_patch and not (args.face_grip and args.hold_aperture and args.track_tail_frame and args.contact_lift):
+    parser.error("--carry-patch requires opposed pad contact and grasp tracking")
+if args.clear_mount and not (args.outboard_eyelet and args.face_grip and args.inspect_pin):
+    parser.error("--clear-mount requires inspected outboard fixture and fingertip contact sensing")
 if args.trace_unthread and not args.inspect_pin:
     parser.error("--trace-unthread requires pin inspection")
 if args.share_pin_load and not (args.hold_aperture and args.extract_eyelet):
@@ -1210,6 +1223,13 @@ if args.probe_dressing_delivery:
                 grip_trial["ankle_balance"]=args.ankle_balance
                 grip_trial["arm_braking"]=args.arm_braking
                 grip_trial["hold_aperture"]=args.hold_aperture
+                grip_trial["axial_mount"]=args.axial_mount
+                grip_trial["carry_patch"]=args.carry_patch
+                grip_trial["clear_mount"]=args.clear_mount
+                grip_trial["face_grip"]=args.face_grip
+                grip_trial["contact_pivot"]=args.contact_pivot
+                grip_trial["pin_approach"]=args.pin_approach
+                grip_trial["tracked_pinch"]=args.tracked_pinch
                 grip_trial["trace_unthread"]=args.trace_unthread
                 grip_trial["share_pin_load"]=args.share_pin_load
                 grip_trial["relieved_seat"]=args.relieved_seat
@@ -1512,6 +1532,13 @@ if args.probe_dressing_delivery:
     if args.ankle_balance: seed_suffix+="_anklebalance"
     if args.arm_braking: seed_suffix+="_armbraking"
     if args.hold_aperture: seed_suffix+="_holdaperture"
+    if args.axial_mount: seed_suffix+="_axialmount"
+    if args.carry_patch: seed_suffix+="_carrypatch"
+    if args.clear_mount: seed_suffix+="_clearmount"
+    if args.face_grip: seed_suffix+="_facegrip"
+    if args.contact_pivot: seed_suffix+="_contactpivot"
+    if args.pin_approach: seed_suffix+="_pinapproach"
+    if args.tracked_pinch: seed_suffix+="_trackedpinch"
     if args.trace_unthread: seed_suffix+="_traceunthread"
     if args.share_pin_load: seed_suffix+="_sharepinload"
     if args.relieved_seat: seed_suffix+="_relievedseat08"
