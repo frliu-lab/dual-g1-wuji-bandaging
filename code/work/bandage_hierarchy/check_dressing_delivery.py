@@ -1143,6 +1143,15 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                     arm_joints=[j for j in range(m.njnt) if m.joint(j).name.startswith(("g1_b/right_shoulder","g1_b/right_elbow","g1_b/right_wrist"))]
                     arm_q=m.jnt_qposadr[arm_joints]; arm_v=m.jnt_dofadr[arm_joints]
                     arm_goal=mujoco.MjData(m)
+            if grip_trial.get("separate_digits"):
+                pm=plant.model
+                finger_prefix="g1_b/wuji_right/r_"
+                ulnar_groups=[[g for g,n in enumerate(plant.body_names) if pm.geom_contype[g] and
+                               n.startswith(finger_prefix+digit+"_") and any(seg in n for seg in ("distal","middle","tip_sensor"))]
+                              for digit in ("middle_finger","ring_finger")]
+                ulnar_motors=[a for a in wbc.hand_indices if m.joint(m.actuator_trnid[a,0]).name.startswith(
+                    tuple(finger_prefix+digit+"_" for digit in ("middle_finger","ring_finger")))]
+                brake_pairs.append((ulnar_motors,[(g,h) for g in ulnar_groups[0] for h in ulnar_groups[1]]))
             free_middle_motors=[a for a in wbc.hand_indices if m.joint(m.actuator_trnid[a,0]).name.startswith("g1_b/wuji_right/r_middle_finger_")] if grip_trial.get("middle_damping") else []
             if grip_trial.get("thumb_braking") or grip_trial.get("jaw_braking"):
                 pm=plant.model
@@ -1887,6 +1896,21 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                                         tray_lift["takeup"]=min(.020,tray_lift.get("takeup",0.)+.005*.030*margin)
                                     for name in endpoints[2:4]:
                                         wbc.palm_world_position_targets[name]+=tray_lift.get("takeup",0.)*(np.array([0.,0.,1.])+.55*tray_lift.get("takeup_axis",np.zeros(3)))
+                                if grip_trial.get("pivot_peel"):
+                                    # Peel the upstream edge of the strip about the opposed grasp.
+                                    if "peel_pivot" not in tray_lift:
+                                        tray_lift["peel_pivot"]=plant.guide_points.mean(axis=0).copy()
+                                        upstream=plant.data.flexvert_xpos[-8:-6].mean(axis=0)-tail
+                                        peel_axis=np.cross(upstream,np.array([0.,0.,1.]))
+                                        tray_lift["peel_axis"]=peel_axis/max(1.e-8,np.linalg.norm(peel_axis))
+                                    margin=np.clip((4.65-max(handle_slip,spool_slip))/1.2,0.,1.)
+                                    if plant.guide_pinch and plant.opposed and press_streak>0 and plant.support>.5 and plant.cloth_fixture_n>.01:
+                                        angle=tray_lift.get("peel_angle",0.)+.005*.7*margin
+                                        tray_lift["peel_angle"]=min(np.deg2rad(22.),angle)
+                                    turn=Rotation.from_rotvec(tray_lift.get("peel_angle",0.)*tray_lift["peel_axis"]).as_matrix()
+                                    radial=tray_lift["origin"][1]-tray_lift["peel_pivot"]
+                                    wbc.palm_world_position_targets[endpoints[3]]+=turn@radial-radial
+                                    wbc.palm_world_rotation_targets[endpoints[3]]=turn@tray_lift["rot"][1]
                                 if grip_trial.get("clear_lead_transfer"):
                                     if grip_trial.get("tension_lift"):
                                         # Move the carrier toward the grasped end to yield under strip tension.
@@ -2391,7 +2415,7 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                             rot=Rotation.from_rotvec(rotvec*min(1.,.55/max(np.linalg.norm(rotvec),1e-9))).as_matrix()
                             wbc.palm_world_position_targets[wrist_name]+=(rot-np.eye(3))@(entry.body(wrist_name).xpos-entry_origin)
                             wbc.palm_world_rotation_targets[wrist_name]=rot@wbc.palm_world_rotation_targets[wrist_name]
-                        if grip_trial.get("entry_snapshot"):
+                        if grip_trial.get("entry_snapshot") or (live_route_ready and grip_trial.get("material_entry")):
                             recorded_holder=entry.body(endpoints[2])
                             live_holder=d.body(endpoints[2])
                             align=live_holder.xmat.reshape(3,3)@recorded_holder.xmat.reshape(3,3).T
@@ -2959,6 +2983,10 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                                 # Transport the grasp patch tangentially with the wrist reference while preserving
                                 # the live normal-force loop. Following the live strip alone absorbs wrist travel.
                                 wrist_travel=wbc.palm_world_position_targets[endpoints[3]]-tray_lift["origin"][1]
+                                if grip_trial.get("pivot_peel"):
+                                    wrist_rotation=wbc.palm_world_rotation_targets[endpoints[3]]
+                                    lever=tray_lift["rot"][1].T@(tray_lift["tab_origin"]-tray_lift["origin"][1])
+                                    wrist_travel+=(wrist_rotation-tray_lift["rot"][1])@lever
                                 tab_travel=plant.data.geom_xpos[plant.tab]-tray_lift["tab_origin"]
                                 traction=(wrist_travel-tab_travel)
                                 traction-=normal*(normal@traction)

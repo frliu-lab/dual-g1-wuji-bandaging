@@ -464,6 +464,8 @@ parser.add_argument("--fit-yoke-arm",action="store_true",help="Move the carrying
 parser.add_argument("--pickup-lane-mm",type=int,choices=(25,45,65))
 parser.add_argument("--ankle-balance",action="store_true")
 parser.add_argument("--arm-braking",action="store_true")
+parser.add_argument("--pivot-peel",action="store_true")
+parser.add_argument("--separate-digits",action="store_true")
 parser.add_argument("--transport-pads",action="store_true")
 parser.add_argument("--middle-damping",action="store_true")
 parser.add_argument("--web-takeup",action="store_true")
@@ -480,7 +482,7 @@ if args.adaptive_face and not (args.refit_entry and args.planned_entry):
     parser.error("--adaptive-face requires --refit-entry and a seed --planned-entry")
 if args.bearing_stop and not args.palm_stop_gap_mm:
     parser.error("--bearing-stop requires --palm-stop-gap-mm")
-if args.material_entry and not (args.entry_snapshot and args.planned_entry):
+if args.material_entry and not (args.planned_entry and (args.entry_snapshot or args.refit_entry)):
     parser.error("--material-entry requires the planned route and its measured snapshot")
 if args.lift_reference and not (args.planned_entry and args.lift_tail):
     parser.error("--lift-reference requires --planned-entry and --lift-tail")
@@ -1153,6 +1155,8 @@ if args.probe_dressing_delivery:
                 grip_trial["pickup_lane_mm"]=args.pickup_lane_mm
                 grip_trial["ankle_balance"]=args.ankle_balance
                 grip_trial["arm_braking"]=args.arm_braking
+                grip_trial["pivot_peel"]=args.pivot_peel
+                grip_trial["separate_digits"]=args.separate_digits
                 grip_trial["transport_pads"]=args.transport_pads
                 grip_trial["middle_damping"]=args.middle_damping
                 grip_trial["web_takeup"]=args.web_takeup
@@ -1433,6 +1437,8 @@ if args.probe_dressing_delivery:
     if args.pickup_lane_mm: seed_suffix+=f"_pickuplane{args.pickup_lane_mm}"
     if args.ankle_balance: seed_suffix+="_anklebalance"
     if args.arm_braking: seed_suffix+="_armbraking"
+    if args.pivot_peel: seed_suffix+="_pivotpeel"
+    if args.separate_digits: seed_suffix+="_separatedigits"
     if args.transport_pads: seed_suffix+="_transportpads"
     if args.middle_damping: seed_suffix+="_middledamping"
     if args.web_takeup: seed_suffix+="_webtakeup"
