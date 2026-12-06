@@ -83,7 +83,7 @@ with ZipFile(media/(prefix+"_evidence.zip"),"w",ZIP_DEFLATED) as bundle:
                     if stage in pin_audit:
                         row["pin_audit"][stage+"_peak_interference_mm"]=max(
                             (pair[2] for step in pin_audit[stage] for pair in step["contacts"]),default=0.)
-            pin_removed=(pin_audit.get("initial_threaded") and pin_audit.get("lifted_clear_under_grasp_s") is not None)
+            pin_removed=(pin_audit.get("initial_centerline_threaded") and pin_audit.get("verified_top_exit_s") is not None) if "_traceunthread" in config else (pin_audit.get("initial_threaded") and pin_audit.get("lifted_clear_under_grasp_s") is not None)
             row["loaded_handoff_and_lift_pass"]=bool(
                 ("_outboardeyelet" not in config or (len(pin_audit.get("initial_sweep",[]))==21 and
                  all(not point["contacts"] for point in pin_audit["initial_sweep"]))) and

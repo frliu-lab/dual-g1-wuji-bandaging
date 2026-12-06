@@ -550,7 +550,7 @@ def stage_receiver(m,d,register=False,presentation_m=.14,lead_rows=0,pregrasp=Fa
 
 
 class LoadedDeliveryPlant:
-    def __init__(self, scene, rigid, state,lead_rows=0,pull_tab=False,physical_snap=False,presentation_tray=False,catch_tray=False,hanging=False,feed_guide=False,tab_offset=.010,precut=False,fit_strip=False,dress_fit=False,pickup_rest=False,guide_channel=False,inner_clip=False,edge_tray=False,narrow_guide=False,folded_tab=False,guide_cutback_mm=0.,slotted_tray=False,guide_row=8,rolled_edge=False,landing_shelf=False,fixed_upstream=0,thin_jaw=False,outlet_tray=False,catch_pocket=False,overhang_mm=0.,open_side=False,tab_detent=False,rear_span_mm=0.,rail_setback_mm=0.,fixed_relief_mm=0.,tray_depth_mm=0.,thumb_notch=False,backing_cradle=False,parking_eyelet=False,pull_lip=False,guided_pin=False,bearing_pin=False,outboard_eyelet=False,swivel_eyelet=False,tab_saddle=False):
+    def __init__(self, scene, rigid, state,lead_rows=0,pull_tab=False,physical_snap=False,presentation_tray=False,catch_tray=False,hanging=False,feed_guide=False,tab_offset=.010,precut=False,fit_strip=False,dress_fit=False,pickup_rest=False,guide_channel=False,inner_clip=False,edge_tray=False,narrow_guide=False,folded_tab=False,guide_cutback_mm=0.,slotted_tray=False,guide_row=8,rolled_edge=False,landing_shelf=False,fixed_upstream=0,thin_jaw=False,outlet_tray=False,catch_pocket=False,overhang_mm=0.,open_side=False,tab_detent=False,rear_span_mm=0.,rail_setback_mm=0.,fixed_relief_mm=0.,tray_depth_mm=0.,thumb_notch=False,backing_cradle=False,parking_eyelet=False,pull_lip=False,guided_pin=False,bearing_pin=False,outboard_eyelet=False,swivel_eyelet=False,tab_saddle=False,relieved_seat=False):
         root=copy.deepcopy(scene)
         spool=root.find(".//body[@name='bandage_spool']")
         center=state.body("bandage_spool").xpos
@@ -880,9 +880,26 @@ class LoadedDeliveryPlant:
                     pin_parts=(("seat",-.003,.002,.007),("pin",.0035,.0045,.0012))
                 if bearing_pin: pin_parts=(("seat",-.0033,.002,.009),("pin",.0035,.0048,.0023))
                 for part,dz,sz,half in pin_parts:
+                    location=hole+np.array([0.,0.,dz])
+                    pedestal_quat=seat_quat
+                    pedestal_half=(half,half,sz)
+                    if relieved_seat and part=="seat":
+                        # Keep the receiving tip and peg in their original positions. Place
+                        # bearing material only under the outer side of the annulus.
+                        outward=orient[:,2].copy()
+                        outward[2]=0.
+                        if np.linalg.norm(outward)<.1: outward=side.copy()
+                        outward/=np.linalg.norm(outward)
+                        if outward@(hole-edge)<0: outward=-outward
+                        crosswise=np.cross(np.array([0.,0.,1.]),outward)
+                        mount_frame=np.column_stack((outward,crosswise,np.array([0.,0.,1.])))
+                        pedestal_quat=np.empty(4)
+                        mj.mju_mat2Quat(pedestal_quat,mount_frame.ravel())
+                        location+=.0038*outward
+                        pedestal_half=(.003,.0045,sz)
                     ET.SubElement(root.find("worldbody"),"geom",type="box",name="bedside_lead_shelf_eyelet_"+part,
-                                  pos=values(hole+np.array([0.,0.,dz])),quat=values(seat_quat),
-                                  size=values((half,half,sz)),friction=".4 .002 .0001",**working_face)
+                                  pos=values(location),quat=values(pedestal_quat),
+                                  size=values(pedestal_half),friction=".4 .002 .0001",**working_face)
             if tab_saddle:
                 # Two low feet bear the lower corners of the grasp plate. The center and
                 # upper faces remain open to both digits and to upward extraction.
@@ -1059,6 +1076,27 @@ class LoadedDeliveryPlant:
                     pairs.append((self.model.geom(a).name,self.model.geom(b).name,round(-1000*contact.dist,5)))
             rows.append(dict(rise_mm=round(1000*dz),contacts=sorted(pairs,key=lambda pair:-pair[2])[:4]))
         return rows
+
+    def pin_tip_in_eyelet(self):
+        left=self.data.geom("pickup_eyelet_left")
+        right=self.data.geom("pickup_eyelet_right")
+        front=self.data.geom("pickup_eyelet_front")
+        back=self.data.geom("pickup_eyelet_back")
+        center=.5*(left.xpos+right.xpos)
+        frame=left.xmat.reshape(3,3)
+        pin=self.data.geom("bedside_lead_shelf_eyelet_pin")
+        axis=pin.xmat.reshape(3,3)[:,2]
+        half_height=self.model.geom_size[pin.id,2]
+        tip=(pin.xpos+half_height*axis-center)@frame
+        direction=axis@frame
+        bounds=np.array([.5*np.linalg.norm(left.xpos-right.xpos)-self.model.geom_size[left.id,0],
+                         .5*np.linalg.norm(front.xpos-back.xpos)-self.model.geom_size[front.id,1]])
+        threaded=False
+        if direction[2]>1.e-6:
+            distance=tip[2]/direction[2]
+            cut=tip[:2]-distance*direction[:2]
+            threaded=bool(0.<distance<2.*half_height and np.all(abs(cut)<bounds))
+        return tip,bounds,threaded
 
     def pin_engagement(self):
         left=self.data.geom("pickup_eyelet_left")
@@ -1244,6 +1282,7 @@ class LoadedDeliveryPlant:
         self.spool_support_n=0.
         self.spool_material_n=0.
         self.cloth_fixture_n=0.
+        self.fixture_resultant=np.zeros(3)
         self.contact_generalized.fill(0)
         self.fixture_loads={}
         self.supported_material={}
@@ -1288,6 +1327,7 @@ class LoadedDeliveryPlant:
                     if (self.model.geom(geom).name or "").startswith(("bedside_","equipment_tray","manikin_chair","dressing_stage","floor")):
                         mj.mj_contactForce(self.model,self.data,i,self.wrench)
                         self.cloth_fixture_n+=max(0.,self.wrench[0])
+                        self.fixture_resultant+=(1. if side==0 else -1.)*(c.frame.reshape(3,3).T@self.wrench[:3])
                         name=self.model.geom(geom).name
                         self.fixture_loads[name]=self.fixture_loads.get(name,0.)+max(0.,self.wrench[0])
                         idx=int(c.vert[1-side])
@@ -1325,6 +1365,8 @@ class LoadedDeliveryPlant:
                 mj.mj_contactForce(self.model,self.data,i,self.wrench)
                 self.cloth_fixture_n+=max(0.,self.wrench[0])
                 name=next(self.model.geom(g).name for g in c.geom if self.model.geom(g).name.startswith(("bedside_","equipment_tray","manikin_chair","dressing_stage","floor")))
+                material_is_second=names[1].startswith(("snap_","free_lead_grip_tab"))
+                self.fixture_resultant+=(1. if material_is_second else -1.)*(c.frame.reshape(3,3).T@self.wrench[:3])
                 self.fixture_loads[name]=self.fixture_loads.get(name,0.)+max(0.,self.wrench[0])
                 component=next(n for n in names if n.startswith(("snap_","free_lead_grip_tab")))
                 self.supported_material[component]=self.supported_material.get(component,0.)+max(0.,self.wrench[0])

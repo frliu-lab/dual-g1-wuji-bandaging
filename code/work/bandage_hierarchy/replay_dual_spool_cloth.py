@@ -233,7 +233,7 @@ parser.add_argument("--audit-path",action="store_true",help="Audit full paired-g
 parser.add_argument("--orbit-radius",type=float,choices=(.10,.12,.14,.16),default=.10)
 parser.add_argument("--seated-sequence",action="store_true",help="Initiate carrier lift and receiver approach only under sustained dressing pressure with slip reserve")
 parser.add_argument("--contact-path",action="store_true",help="Plan the two pinch contacts and free wrist orientation together with the loaded reel")
-parser.add_argument("--park-gap-mm",type=float,choices=(0.,25.,45.,65.),default=0.,help="Receiving fingers vertical parking offset before dressing pressure")
+parser.add_argument("--park-gap-mm",type=float,choices=(0.,12.,16.,20.,25.,45.,65.),default=0.,help="Receiving fingers vertical parking offset before dressing pressure")
 parser.add_argument("--finger-reflex",action="store_true",help="Apply local pinky joint clearance feedback at the simulation rate while preserving thumb/index commands")
 parser.add_argument("--strict-screen",action="store_true",help="Record the first irrevocable slip, pressure or collision violation and stop after capturing its transient")
 parser.add_argument("--surface-lock",action="store_true",help="Regulate wound position and the dressing surface orientation around the loaded patch")
@@ -464,6 +464,9 @@ parser.add_argument("--fit-yoke-arm",action="store_true",help="Move the carrying
 parser.add_argument("--pickup-lane-mm",type=int,choices=(25,45,65))
 parser.add_argument("--ankle-balance",action="store_true")
 parser.add_argument("--arm-braking",action="store_true")
+parser.add_argument("--trace-unthread",action="store_true")
+parser.add_argument("--share-pin-load",action="store_true")
+parser.add_argument("--relieved-seat",action="store_true")
 parser.add_argument("--qualify-pinch",action="store_true")
 parser.add_argument("--tab-saddle",action="store_true")
 parser.add_argument("--swivel-eyelet",action="store_true")
@@ -520,6 +523,12 @@ if args.docked_pickup and not (args.pickup_rest and args.lift_tail and args.asse
 if args.rear_span_mm and (not args.catch_pocket or args.open_side): parser.error("--rear-span-mm requires the two-rail pocket")
 if args.hold_aperture and not (args.patch_lift and args.pinch_force_n):
     parser.error("--hold-aperture requires loaded finger patches and a pinch force target")
+if args.trace_unthread and not args.inspect_pin:
+    parser.error("--trace-unthread requires pin inspection")
+if args.share_pin_load and not (args.hold_aperture and args.extract_eyelet):
+    parser.error("--share-pin-load requires grasp and extraction controllers")
+if args.relieved_seat and not args.inspect_pin:
+    parser.error("--relieved-seat requires the pin clearance sweep")
 if args.qualify_pinch and not (args.extract_eyelet and args.hold_aperture):
     parser.error("--qualify-pinch requires axial extraction and aperture control")
 if args.tab_saddle and not args.outboard_eyelet:
@@ -1201,6 +1210,9 @@ if args.probe_dressing_delivery:
                 grip_trial["ankle_balance"]=args.ankle_balance
                 grip_trial["arm_braking"]=args.arm_braking
                 grip_trial["hold_aperture"]=args.hold_aperture
+                grip_trial["trace_unthread"]=args.trace_unthread
+                grip_trial["share_pin_load"]=args.share_pin_load
+                grip_trial["relieved_seat"]=args.relieved_seat
                 grip_trial["qualify_pinch"]=args.qualify_pinch
                 grip_trial["tab_saddle"]=args.tab_saddle
                 grip_trial["swivel_eyelet"]=args.swivel_eyelet
@@ -1500,6 +1512,9 @@ if args.probe_dressing_delivery:
     if args.ankle_balance: seed_suffix+="_anklebalance"
     if args.arm_braking: seed_suffix+="_armbraking"
     if args.hold_aperture: seed_suffix+="_holdaperture"
+    if args.trace_unthread: seed_suffix+="_traceunthread"
+    if args.share_pin_load: seed_suffix+="_sharepinload"
+    if args.relieved_seat: seed_suffix+="_relievedseat08"
     if args.qualify_pinch: seed_suffix+="_qualifypinch"
     if args.tab_saddle: seed_suffix+="_tabsaddle"
     if args.swivel_eyelet: seed_suffix+="_swiveleyelet"
