@@ -464,6 +464,9 @@ parser.add_argument("--fit-yoke-arm",action="store_true",help="Move the carrying
 parser.add_argument("--pickup-lane-mm",type=int,choices=(25,45,65))
 parser.add_argument("--ankle-balance",action="store_true")
 parser.add_argument("--arm-braking",action="store_true")
+parser.add_argument("--unload-pin",action="store_true")
+parser.add_argument("--carry-velocity",action="store_true")
+parser.add_argument("--extract-eyelet",action="store_true")
 parser.add_argument("--parking-eyelet",action="store_true")
 parser.add_argument("--clear-pinch-pads",action="store_true")
 parser.add_argument("--backing-cradle",action="store_true")
@@ -504,6 +507,10 @@ if ((args.patch_lift or args.follow_pickup) and not args.track_tail_frame) or (a
     parser.error("Patch lifting requires material-frame tracking, tactile lift and grip control")
 if args.docked_pickup and not (args.pickup_rest and args.lift_tail and args.assembly_load): parser.error("--docked-pickup requires a measured rest, coordinated lift, and assembly load audit")
 if args.rear_span_mm and (not args.catch_pocket or args.open_side): parser.error("--rear-span-mm requires the two-rail pocket")
+if args.unload_pin and not args.extract_eyelet:
+    parser.error("--unload-pin requires axial eyelet extraction")
+if args.extract_eyelet and not (args.parking_eyelet and args.seated_lift):
+    parser.error("--extract-eyelet requires a parking eyelet and seated lift")
 if args.parking_eyelet and not (args.outlet_tray and args.catch_pocket and args.tab_offset_mm>=22):
     parser.error("--parking-eyelet requires an extended tab on an outlet tray")
 if args.backing_cradle and not (args.outlet_tray and args.catch_pocket and args.tab_offset_mm>=22):
@@ -1162,6 +1169,9 @@ if args.probe_dressing_delivery:
                 grip_trial["pickup_lane_mm"]=args.pickup_lane_mm
                 grip_trial["ankle_balance"]=args.ankle_balance
                 grip_trial["arm_braking"]=args.arm_braking
+                grip_trial["unload_pin"]=args.unload_pin
+                grip_trial["carry_velocity"]=args.carry_velocity
+                grip_trial["extract_eyelet"]=args.extract_eyelet
                 grip_trial["parking_eyelet"]=args.parking_eyelet
                 grip_trial["clear_pinch_pads"]=args.clear_pinch_pads
                 grip_trial["backing_cradle"]=args.backing_cradle
@@ -1447,6 +1457,9 @@ if args.probe_dressing_delivery:
     if args.pickup_lane_mm: seed_suffix+=f"_pickuplane{args.pickup_lane_mm}"
     if args.ankle_balance: seed_suffix+="_anklebalance"
     if args.arm_braking: seed_suffix+="_armbraking"
+    if args.unload_pin: seed_suffix+="_unloadpin"
+    if args.carry_velocity: seed_suffix+="_carryvelocity"
+    if args.extract_eyelet: seed_suffix+="_extracteyelet"
     if args.parking_eyelet: seed_suffix+="_parkingeyelet"
     if args.clear_pinch_pads: seed_suffix+="_clearpinchpads"
     if args.backing_cradle: seed_suffix+="_backingcradle"

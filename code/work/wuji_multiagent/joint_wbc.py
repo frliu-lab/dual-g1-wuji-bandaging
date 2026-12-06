@@ -34,6 +34,7 @@ class JointWBC:
   self.measured_cloth_force=None
   self.soft_servo_tracking=False
   self.palm_world_position_targets={}
+  self.palm_world_linear_velocities={}
   self.palm_world_rotation_targets={}
   self.tip_position_weight=1000.
   self.spool_contact_normal_goal_n=None
@@ -371,7 +372,10 @@ class JointWBC:
    Jtask=np.vstack((jp,jr));Jref=np.vstack((rp,rr));Jdot=np.vstack((jdp,jdr));Jrefdot=np.vstack((rdp,rdr));R=d.xmat[bid].reshape(3,3);Rref=self.palm_world_rotation_targets.get(m.body(bid).name,ref.xmat[bid].reshape(3,3));orientation=.5*sum((np.cross(R[:,k],Rref[:,k]) for k in range(3)),start=np.zeros(3));target_position=np.asarray(self.palm_world_position_targets.get(m.body(bid).name,ref.xpos[bid]),dtype=float)
    if target_position.shape!=(3,) or not np.all(np.isfinite(target_position)):raise ValueError('Palm target must be a finite 3D point')
    error_task=np.r_[target_position-d.xpos[bid],orientation]
-   taskJs.append(Jtask);taskTargets.append(80*error_task+18*(Jref@self.vref-Jtask@d.qvel)+Jref@self.aref+Jrefdot@self.vref-Jdot@d.qvel)
+   target_velocity=Jref@self.vref
+   if m.body(bid).name in self.palm_world_linear_velocities:
+    target_velocity[:3]=self.palm_world_linear_velocities[m.body(bid).name]
+   taskJs.append(Jtask);taskTargets.append(80*error_task+18*(target_velocity-Jtask@d.qvel)+Jref@self.aref+Jrefdot@self.vref-Jdot@d.qvel)
   for name in tip_names:
    bid=m.body(name).id
    desired_tip=np.asarray(self.tip_position_targets[name],dtype=float)

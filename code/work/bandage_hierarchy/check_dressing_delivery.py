@@ -1923,6 +1923,46 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                                     radial=tray_lift["origin"][1]-tray_lift["peel_pivot"]
                                     wbc.palm_world_position_targets[endpoints[3]]+=turn@radial-radial
                                     wbc.palm_world_rotation_targets[endpoints[3]]=turn@tray_lift["rot"][1]
+                                if grip_trial.get("extract_eyelet"):
+                                    left=plant.data.geom("pickup_eyelet_left").xpos
+                                    right=plant.data.geom("pickup_eyelet_right").xpos
+                                    ring_center=.5*(left+right)
+                                    pin=plant.data.geom("bedside_lead_shelf_eyelet_pin")
+                                    if "ring_start" not in tray_lift:
+                                        tray_lift["ring_start"]=ring_center.copy()
+                                        tray_lift["pin_rise"]=0.
+                                        tray_lift["pin_clear_blend"]=0.
+                                    if not tray_lift.get("ring_above_pin"):
+                                        rim_ids=[plant.model.geom("pickup_eyelet_"+part).id for part in ("left","right","front","back")]
+                                        bottom=min(plant.data.geom_xpos[g,2]-np.abs(plant.data.geom_xmat[g].reshape(3,3)[2])@plant.model.geom_size[g] for g in rim_ids)
+                                        tray_lift["ring_above_pin"]=bottom>pin.xpos[2]+plant.model.geom_size[pin.id,2]+.003
+                                    if tray_lift.get("ring_above_pin"):
+                                        tray_lift["pin_clear_blend"]=min(1.,tray_lift["pin_clear_blend"]+.005/.25)
+                                    if press_streak>0 and plant.support>.5 and plant.opposed and plant.guide_pinch:
+                                        margin=np.clip((4.8-max(spool_slip,handle_slip))/.9,0.,1.)
+                                        tray_lift["pin_rise"]=min(.025,tray_lift["pin_rise"]+.005*.035*margin)
+                                    horizontal=pin.xpos[:2]-ring_center[:2]
+                                    horizontal*=min(1.,.002/max(1.e-8,np.linalg.norm(horizontal)))
+                                    actual=max(0.,ring_center[2]-tray_lift["ring_start"][2])
+                                    rise=min(tray_lift["pin_rise"],actual+.014)
+                                    blend=tray_lift["pin_clear_blend"]
+                                    if grip_trial.get("unload_pin"):
+                                        # Move the reel toward the held terminal to relieve measured bearing
+                                        # load on the parking pin before asking the fingers to lift the strip.
+                                        if "slack_axis" not in tray_lift:
+                                            axis_feed=ring_center-d.xpos[reel_body]
+                                            axis_feed[2]=0.
+                                            tray_lift["slack_axis"]=axis_feed/max(1.e-8,np.linalg.norm(axis_feed))
+                                        bearing_load=plant.fixture_loads.get("bedside_lead_shelf_eyelet_pin",0.)
+                                        if plant.guide_pinch and plant.opposed and press_streak>0 and plant.support>.5:
+                                            feed_rate=.045*np.clip((bearing_load-.06)/.4,0.,1.)
+                                            feed_rate*=np.clip((4.7-max(handle_slip,spool_slip))/.9,0.,1.)
+                                            tray_lift["slack_feed"]=min(.028,tray_lift.get("slack_feed",0.)+.005*feed_rate)
+                                    for k,name in enumerate(endpoints[2:4]):
+                                        axial=tray_lift["origin"][k]+np.r_[k*horizontal,rise]
+                                        if k==0 and grip_trial.get("unload_pin"):
+                                            axial+=tray_lift.get("slack_feed",0.)*tray_lift["slack_axis"]
+                                        wbc.palm_world_position_targets[name]=(1.-blend)*axial+blend*wbc.palm_world_position_targets[name]
                                 if grip_trial.get("clear_lead_transfer"):
                                     if grip_trial.get("tension_lift"):
                                         # Move the carrier toward the grasped end to yield under strip tension.
@@ -2555,6 +2595,19 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                                 del wbc.tip_position_targets[name]
                         for tip,offset in zip(tips,tray_lift["local_tips"]):
                             wbc.tip_position_targets[tip.name]=wbc.palm_world_position_targets[wrist_name]+wbc.palm_world_rotation_targets[wrist_name]@offset
+                    if plant and grip_trial.get("carry_velocity"):
+                        wbc.palm_world_linear_velocities.clear()
+                        if tray_lift is not None and handoff_anchor is None:
+                            for carry_name in endpoints[2:4]:
+                                goal=wbc.palm_world_position_targets[carry_name]
+                                history=tray_lift.setdefault("wrist_velocity_history",{})
+                                prev,velocity=history.get(carry_name,(goal,np.zeros(3)))
+                                command=(goal-prev)/.005
+                                command*=min(1.,.045/max(np.linalg.norm(command),1.e-8))
+                                if not (press_streak>0 and plant.opposed and plant.guide_pinch): command.fill(0.)
+                                velocity=velocity+.12*(command-velocity)
+                                wbc.palm_world_linear_velocities[carry_name]=velocity
+                                history[carry_name]=(goal.copy(),velocity)
                     if plant and grip_trial.get("follow_skin_load") and parked is not None and release_started is None:
                         inward=-(d.geom_xmat[arm].reshape(3,3)@np.r_[skin_point[:2],0.])
                         inward/=max(1.e-9,np.linalg.norm(inward))
