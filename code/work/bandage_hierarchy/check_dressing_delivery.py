@@ -1101,7 +1101,7 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
             from loaded_delivery_plant import LoadedDeliveryPlant
             mujoco.mj_forward(m,d)
             plant=LoadedDeliveryPlant(scene,m,d,grip_trial.get("lead_rows",0),grip_trial.get("pull_tab",False),
-                                      grip_trial.get("bedside_wrap",False),grip_trial.get("presentation_tray",False),grip_trial.get("catch_tray",False),grip_trial.get("hanging_lead",False),grip_trial.get("feed_guide",False),grip_trial.get("tab_offset_mm",10.)*.001,grip_trial.get("precut_finish",False),grip_trial.get("fit_strip",False),grip_trial.get("dress_fit",False),grip_trial.get("pickup_rest",False),grip_trial.get("guide_channel",False),grip_trial.get("inner_clip",False),grip_trial.get("edge_tray",False),grip_trial.get("narrow_guide",False),grip_trial.get("folded_tab",False),grip_trial.get("guide_cutback_mm",0.),grip_trial.get("slotted_tray",False),grip_trial.get("guide_row",8),grip_trial.get("rolled_edge",False),grip_trial.get("landing_shelf",False),grip_trial.get("fixed_upstream",0),grip_trial.get("thin_jaw",False),grip_trial.get("outlet_tray",False),grip_trial.get("catch_pocket",False),grip_trial.get("overhang_mm",0.),grip_trial.get("open_side",False),grip_trial.get("tab_detent",False),grip_trial.get("rear_span_mm",0.),grip_trial.get("rail_setback_mm",0.),grip_trial.get("fixed_relief_mm",0.),grip_trial.get("tray_depth_mm",0.),grip_trial.get("thumb_notch",False))
+                                      grip_trial.get("bedside_wrap",False),grip_trial.get("presentation_tray",False),grip_trial.get("catch_tray",False),grip_trial.get("hanging_lead",False),grip_trial.get("feed_guide",False),grip_trial.get("tab_offset_mm",10.)*.001,grip_trial.get("precut_finish",False),grip_trial.get("fit_strip",False),grip_trial.get("dress_fit",False),grip_trial.get("pickup_rest",False),grip_trial.get("guide_channel",False),grip_trial.get("inner_clip",False),grip_trial.get("edge_tray",False),grip_trial.get("narrow_guide",False),grip_trial.get("folded_tab",False),grip_trial.get("guide_cutback_mm",0.),grip_trial.get("slotted_tray",False),grip_trial.get("guide_row",8),grip_trial.get("rolled_edge",False),grip_trial.get("landing_shelf",False),grip_trial.get("fixed_upstream",0),grip_trial.get("thin_jaw",False),grip_trial.get("outlet_tray",False),grip_trial.get("catch_pocket",False),grip_trial.get("overhang_mm",0.),grip_trial.get("open_side",False),grip_trial.get("tab_detent",False),grip_trial.get("rear_span_mm",0.),grip_trial.get("rail_setback_mm",0.),grip_trial.get("fixed_relief_mm",0.),grip_trial.get("tray_depth_mm",0.),grip_trial.get("thumb_notch",False),grip_trial.get("backing_cradle",False),grip_trial.get("parking_eyelet",False))
             if grip_trial.get("lip_qp") or grip_trial.get("fixture_guard"):
                 previous_clearance=wbc.robot_clearance
                 wbc.clearance_rows=(8 if previous_clearance else 0)+3
@@ -1115,6 +1115,18 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
             brake_pairs=[]
             sweep_pairs=[]
             yielding_middle=None
+            pinch_clearance_motors=None
+            if grip_trial.get("clear_pinch_pads"):
+                finger_prefix="g1_b/wuji_right/r_"
+                pad_groups=[[g for g,n in enumerate(plant.body_names) if plant.model.geom_contype[g] and
+                             n.startswith(finger_prefix+digit+"_") and ("distal" in n or "tip_sensor" in n)]
+                            for digit in ("thumb","index_finger")]
+                pinch_clearance_motors=[a for a in wbc.hand_indices if m.joint(m.actuator_trnid[a,0]).name.startswith(
+                    (finger_prefix+"thumb_",finger_prefix+"index_finger_"))]
+                obstacles=sorted(plant.retainer_geoms|plant.shelves)
+                guard_pairs=[(g,h) for group in pad_groups for g in group for h in obstacles]
+                guard_pairs.extend((g,h) for g in pad_groups[0] for h in pad_groups[1])
+                brake_pairs.append((pinch_clearance_motors,guard_pairs))
             if grip_trial.get("protected_entry"):
                 pm=plant.model
                 receiver_base=[g for g,n in enumerate(plant.body_names) if pm.geom_contype[g] and n=="g1_b/wuji_right/r_wrist"]
@@ -3360,6 +3372,9 @@ def run(root,source,seed,plan,checkpoint_errors=None,use_wbc=False,tactile=False
                         if motors is yielding_middle and (gap>.012 or gap+.035*min(0.,gap_rate)>.0035): continue
                         # Account for the already-moving finger as well as the incoming guide.
                         required=.006-gap+.075*max(0.,-gap_rate)
+                        if motors is pinch_clearance_motors:
+                            required=.0015-gap+.025*max(0.,-gap_rate)
+                            if required<=0 and grad@step>=required: continue
                         limits.append((grad,required))
                     if not limits: continue
                     corrected=step.copy()

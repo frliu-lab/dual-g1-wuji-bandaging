@@ -550,7 +550,7 @@ def stage_receiver(m,d,register=False,presentation_m=.14,lead_rows=0,pregrasp=Fa
 
 
 class LoadedDeliveryPlant:
-    def __init__(self, scene, rigid, state,lead_rows=0,pull_tab=False,physical_snap=False,presentation_tray=False,catch_tray=False,hanging=False,feed_guide=False,tab_offset=.010,precut=False,fit_strip=False,dress_fit=False,pickup_rest=False,guide_channel=False,inner_clip=False,edge_tray=False,narrow_guide=False,folded_tab=False,guide_cutback_mm=0.,slotted_tray=False,guide_row=8,rolled_edge=False,landing_shelf=False,fixed_upstream=0,thin_jaw=False,outlet_tray=False,catch_pocket=False,overhang_mm=0.,open_side=False,tab_detent=False,rear_span_mm=0.,rail_setback_mm=0.,fixed_relief_mm=0.,tray_depth_mm=0.,thumb_notch=False):
+    def __init__(self, scene, rigid, state,lead_rows=0,pull_tab=False,physical_snap=False,presentation_tray=False,catch_tray=False,hanging=False,feed_guide=False,tab_offset=.010,precut=False,fit_strip=False,dress_fit=False,pickup_rest=False,guide_channel=False,inner_clip=False,edge_tray=False,narrow_guide=False,folded_tab=False,guide_cutback_mm=0.,slotted_tray=False,guide_row=8,rolled_edge=False,landing_shelf=False,fixed_upstream=0,thin_jaw=False,outlet_tray=False,catch_pocket=False,overhang_mm=0.,open_side=False,tab_detent=False,rear_span_mm=0.,rail_setback_mm=0.,fixed_relief_mm=0.,tray_depth_mm=0.,thumb_notch=False,backing_cradle=False,parking_eyelet=False):
         root=copy.deepcopy(scene)
         spool=root.find(".//body[@name='bandage_spool']")
         center=state.body("bandage_spool").xpos
@@ -740,6 +740,19 @@ class LoadedDeliveryPlant:
                     for sign in (-1,1):
                         trim=.001*rail_setback_mm if sign==-1 else 0.
                         surfaces.append((f"bedside_lead_shelf_rail_{sign}",plane+(.004-trim/2)*direction+sign*.0225*side_axis,f"{.020-trim/2} .0175 .002"))
+            if backing_cradle:
+                # Open-top seat below the backing root. Side and rear lips prevent the
+                # unsupported terminal sliding off before both fingers reach its distal pad.
+                side_axis=np.array([-direction[1],direction[0],0.])
+                root_points=points[-4:]@rotation.T+center
+                saddle=root_points.mean(axis=0)
+                saddle[2]=root_points[:,2].min()-float(strip.get("radius"))-.003
+                surfaces.append(("bedside_lead_shelf_cradle_floor",saddle.copy(),".010 .016 .002"))
+                for sign in (-1,1):
+                    rim=saddle+sign*.017*side_axis+np.array([0.,0.,.004])
+                    surfaces.append((f"bedside_lead_shelf_cradle_side_{sign}",rim,".010 .001 .006"))
+                rear=saddle-.011*direction+np.array([0.,0.,.003])
+                surfaces.append(("bedside_lead_shelf_cradle_back",rear,".001 .016 .005"))
             if thumb_notch:
                 if len(surfaces)!=1 or tray_size!=".095 .070 .002":
                     raise ValueError("The measured thumb notch applies to the broad catch tray")
@@ -802,6 +815,31 @@ class LoadedDeliveryPlant:
                 length=tab_offset-.009
                 ET.SubElement(tab,"geom",name="lead_tab_backing",type="box",size=f"{length/2} .008 .0007",
                               pos=f"{length/2} 0 0",mass=str(1.4e-3*.016*length*1000),friction=".6 .005 .0001")
+            if parking_eyelet:
+                # A removable tab on a vertical parking pin. The four solid rim pieces
+                # bear contact; upward removal is free and no constraint changes state.
+                side=y.copy()
+                side[2]=0.
+                side/=max(1.e-8,np.linalg.norm(side))
+                along=np.cross(side,np.array([0.,0.,1.]))
+                seat_frame=np.column_stack((along,side,np.array([0.,0.,1.])))
+                attachment=edge+x*.006+y*.006
+                hole=attachment+.008*side
+                seat_quat=np.empty(4)
+                mj.mju_mat2Quat(seat_quat,seat_frame.ravel())
+                local_quat=np.empty(4)
+                mj.mju_mat2Quat(local_quat,(orient.T@seat_frame).ravel())
+                def values(v): return " ".join(map(str,v))
+                for part,dx,dy,sx,sy in (("stem",0.,-.006,.0015,.003),("left",-.0035,0.,.001,.0045),
+                                          ("right",.0035,0.,.001,.0045),("front",0.,.0035,.0025,.001),
+                                          ("back",0.,-.0035,.0025,.001)):
+                    local=orient.T@(hole+dx*along+dy*side-edge)
+                    ET.SubElement(tab,"geom",type="box",name="pickup_eyelet_"+part,pos=values(local),
+                                  quat=values(local_quat),size=values((sx,sy,.0007)),mass=".00008")
+                for part,dz,sz,half in (("seat",-.004,.002,.006),("pin",.001,.003,.0013)):
+                    ET.SubElement(root.find("worldbody"),"geom",type="box",name="bedside_lead_shelf_eyelet_"+part,
+                                  pos=values(hole+np.array([0.,0.,dz])),quat=values(seat_quat),
+                                  size=values((half,half,sz)),friction=".4 .002 .0001")
             # A reinforced upright grasp flap, attached at its lower edge to the same three cloth nodes.
             pad_pose=dict(pos=f"{tab_offset} 0 0")
             if folded_tab:
