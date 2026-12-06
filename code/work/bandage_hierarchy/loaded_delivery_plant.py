@@ -550,7 +550,7 @@ def stage_receiver(m,d,register=False,presentation_m=.14,lead_rows=0,pregrasp=Fa
 
 
 class LoadedDeliveryPlant:
-    def __init__(self, scene, rigid, state,lead_rows=0,pull_tab=False,physical_snap=False,presentation_tray=False,catch_tray=False,hanging=False,feed_guide=False,tab_offset=.010,precut=False,fit_strip=False,dress_fit=False,pickup_rest=False,guide_channel=False,inner_clip=False,edge_tray=False,narrow_guide=False,folded_tab=False,guide_cutback_mm=0.,slotted_tray=False,guide_row=8,rolled_edge=False,landing_shelf=False,fixed_upstream=0,thin_jaw=False,outlet_tray=False,catch_pocket=False,overhang_mm=0.,open_side=False,tab_detent=False,rear_span_mm=0.,rail_setback_mm=0.,fixed_relief_mm=0.,tray_depth_mm=0.,thumb_notch=False,backing_cradle=False,parking_eyelet=False):
+    def __init__(self, scene, rigid, state,lead_rows=0,pull_tab=False,physical_snap=False,presentation_tray=False,catch_tray=False,hanging=False,feed_guide=False,tab_offset=.010,precut=False,fit_strip=False,dress_fit=False,pickup_rest=False,guide_channel=False,inner_clip=False,edge_tray=False,narrow_guide=False,folded_tab=False,guide_cutback_mm=0.,slotted_tray=False,guide_row=8,rolled_edge=False,landing_shelf=False,fixed_upstream=0,thin_jaw=False,outlet_tray=False,catch_pocket=False,overhang_mm=0.,open_side=False,tab_detent=False,rear_span_mm=0.,rail_setback_mm=0.,fixed_relief_mm=0.,tray_depth_mm=0.,thumb_notch=False,backing_cradle=False,parking_eyelet=False,pull_lip=False,guided_pin=False,bearing_pin=False,outboard_eyelet=False):
         root=copy.deepcopy(scene)
         spool=root.find(".//body[@name='bandage_spool']")
         center=state.body("bandage_spool").xpos
@@ -821,30 +821,74 @@ class LoadedDeliveryPlant:
                 side=y.copy()
                 side[2]=0.
                 side/=max(1.e-8,np.linalg.norm(side))
+                if outboard_eyelet:
+                    # Use the outward horizontal normal of the grasp plate. Moving along
+                    # its width can put the peg seat inside a nearly vertical backing.
+                    side=z.copy()
+                    side[2]=0.
+                    if np.linalg.norm(side)<.1:
+                        side=y.copy()
+                        side[2]=0.
+                    side/=np.linalg.norm(side)
+                    if side@(edge-center)<0: side=-side
                 along=np.cross(side,np.array([0.,0.,1.]))
                 seat_frame=np.column_stack((along,side,np.array([0.,0.,1.])))
                 attachment=edge+x*.006+y*.006
-                hole=attachment+.008*side
+                hole=attachment+(.014 if bearing_pin else .008)*side
+                if outboard_eyelet:
+                    hole=attachment+.021*side
+                    # The seat must lie laterally outside the complete backing/plate envelope.
+                    for face_origin,extent in ((edge+x*length/2,(length/2,.008,.0007)),
+                                               (edge+x*tab_offset,(.009,.009,.002))):
+                        outer=side@face_origin+np.abs(side@orient)@np.array(extent)
+                        missing=outer+.012-side@hole
+                        hole+=max(0.,missing)*side
                 seat_quat=np.empty(4)
                 mj.mju_mat2Quat(seat_quat,seat_frame.ravel())
                 local_quat=np.empty(4)
                 mj.mju_mat2Quat(local_quat,(orient.T@seat_frame).ravel())
                 def values(v): return " ".join(map(str,v))
-                for part,dx,dy,sx,sy in (("stem",0.,-.006,.0015,.003),("left",-.0035,0.,.001,.0045),
+                rim_parts=(("stem",0.,-.006,.0015,.003),("left",-.0035,0.,.001,.0045),
                                           ("right",.0035,0.,.001,.0045),("front",0.,.0035,.0025,.001),
-                                          ("back",0.,-.0035,.0025,.001)):
+                                          ("back",0.,-.0035,.0025,.001))
+                if bearing_pin:
+                    rim_parts=(("stem",0.,-.010,.002,.005),("left",-.006,0.,.002,.008),("right",.006,0.,.002,.008),
+                               ("front",0.,.006,.004,.002),("back",0.,-.006,.004,.002))
+                if outboard_eyelet:
+                    stem_span=np.linalg.norm(hole-attachment)-(.006 if bearing_pin else .0035)
+                    edge_y=-np.linalg.norm(hole-attachment)
+                    rim_parts=(("stem",0.,edge_y+.5*stem_span,.0015,.5*stem_span+.0005),*rim_parts[1:])
+                working_face=dict(priority="1",solref=".003 1",solimp=".98 .999 .0005") if bearing_pin else {}
+                for part,dx,dy,sx,sy in rim_parts:
                     local=orient.T@(hole+dx*along+dy*side-edge)
                     ET.SubElement(tab,"geom",type="box",name="pickup_eyelet_"+part,pos=values(local),
-                                  quat=values(local_quat),size=values((sx,sy,.0007)),mass=".00008")
-                for part,dz,sz,half in (("seat",-.004,.002,.006),("pin",.001,.003,.0013)):
+                                  quat=values(local_quat),size=values((sx,sy,.001 if bearing_pin else .0007)),mass=str(8*sx*sy*.001*1200) if bearing_pin else ".00008",**working_face)
+                # The guided version seats the rim just above its base and gives it a
+                # longer free vertical stroke. Both the pin and the base remain fixed solids.
+                pin_parts=(("seat",-.004,.002,.006),("pin",.001,.003,.0013))
+                if guided_pin:
+                    pin_parts=(("seat",-.003,.002,.007),("pin",.0035,.0045,.0012))
+                if bearing_pin: pin_parts=(("seat",-.0033,.002,.009),("pin",.0035,.0048,.0023))
+                for part,dz,sz,half in pin_parts:
                     ET.SubElement(root.find("worldbody"),"geom",type="box",name="bedside_lead_shelf_eyelet_"+part,
                                   pos=values(hole+np.array([0.,0.,dz])),quat=values(seat_quat),
-                                  size=values((half,half,sz)),friction=".4 .002 .0001")
+                                  size=values((half,half,sz)),friction=".4 .002 .0001",**working_face)
             # A reinforced upright grasp flap, attached at its lower edge to the same three cloth nodes.
             pad_pose=dict(pos=f"{tab_offset} 0 0")
             if folded_tab:
                 pad_pose=dict(pos=f"{tab_offset-.009} 0 .009",quat=".707106781 0 -.707106781 0")
             ET.SubElement(tab,"geom",name="free_lead_grip_surface",type="box",size=".009 .009 .002",**pad_pose,mass=".0018",friction="1 .005 .0001")
+            if pull_lip:
+                # Mold a transverse load-bearing lip on the upper edge of the terminal.
+                # Thumb and index can lift under its overhang while compressing the faces.
+                upper=int(np.argmax(np.abs(orient[2,:2])))
+                lip_pos=np.array([tab_offset,0.,0.])
+                lip_pos[upper]+=.009*np.sign(orient[2,upper])
+                lip_size=np.array([.008,.008,.005])
+                lip_size[upper]=.0015
+                ET.SubElement(tab,"geom",name="terminal_pull_lip",type="box",
+                              pos=" ".join(map(str,lip_pos)),size=" ".join(map(str,lip_size)),
+                              mass=".00055",friction="1 .005 .0001")
             if rolled_edge:
                 ET.SubElement(tab,"geom",name="terminal_rolled_hem",type="capsule",
                               fromto=f"{tab_offset+.008} -.009 0 {tab_offset+.008} .009 0",
@@ -972,6 +1016,54 @@ class LoadedDeliveryPlant:
         self.support_direction=np.zeros(3)
         self.min_pinky_gap=np.inf
         self.support_contact=None
+
+    def pin_sweep(self):
+        """Check rigid tab/fixture clearance on a copy of the measured state."""
+        probe=mj.MjData(self.model)
+        probe.qpos[:]=self.data.qpos
+        joint=self.model.body_jntadr[self.model.geom_bodyid[self.tab]]
+        z=self.model.jnt_qposadr[joint]+2
+        start=probe.qpos[z]
+        rows=[]
+        for dz in np.arange(0.,.0201,.001):
+            probe.qpos[z]=start+dz
+            mj.mj_fwdPosition(self.model,probe)
+            pairs=[]
+            for contact in probe.contact:
+                if contact.dist>=0 or min(contact.geom)<0: continue
+                a,b=map(int,contact.geom)
+                if (a in self.shelves and b in self.tab_geoms) or (b in self.shelves and a in self.tab_geoms):
+                    pairs.append((self.model.geom(a).name,self.model.geom(b).name,round(-1000*contact.dist,5)))
+            rows.append(dict(rise_mm=round(1000*dz),contacts=sorted(pairs,key=lambda pair:-pair[2])[:4]))
+        return rows
+
+    def pin_engagement(self):
+        left=self.data.geom("pickup_eyelet_left")
+        right=self.data.geom("pickup_eyelet_right")
+        pin=self.data.geom("bedside_lead_shelf_eyelet_pin")
+        center=.5*(left.xpos+right.xpos)
+        frame=left.xmat.reshape(3,3)
+        pin_frame=pin.xmat.reshape(3,3)
+        axis=pin_frame[:,2]
+        normal=frame[:,2]
+        half=self.model.geom_size[pin.id]
+        denom=float(normal@axis)
+        if abs(denom)<1.e-6: return False,False
+        # Test all four vertical edges at the upper and lower faces of the eyelet.
+        # A centered pin whose tip lies below the ring cannot count as threaded.
+        pin_corners=pin.xpos+(np.array([[-1,-1],[-1,1],[1,-1],[1,1]])*half[:2])@pin_frame[:,:2].T
+        h=(center-pin_corners)@normal/denom
+        intersections=pin_corners+h[:,None]*axis
+        hole_half=.5*np.linalg.norm(left.xpos-right.xpos)-self.model.geom_size[left.id,0]
+        thickness=self.model.geom_size[left.id,2]
+        tilt_extent=abs(frame[:,:2].T@axis)*thickness/abs(denom)
+        inside=np.all(np.abs((intersections-center)@frame[:,:2])+tilt_extent<=hole_half)
+        threaded=inside and np.max(np.abs(h))+thickness/abs(denom)<half[2]
+        bottom=min(self.data.geom("pickup_eyelet_"+n).xpos[2]-
+                   abs(self.data.geom("pickup_eyelet_"+n).xmat.reshape(3,3)[2])@self.model.geom_size[self.model.geom("pickup_eyelet_"+n).id]
+                   for n in ("left","right","front","back"))
+        cleared=bottom>pin.xpos[2]+half[2]+.003
+        return bool(threaded),bool(cleared)
 
     def tail_tray_gap(self):
         # Include the terminal cloth triangles, their thickness and the entire rigid grip tab.

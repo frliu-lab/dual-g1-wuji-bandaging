@@ -464,6 +464,14 @@ parser.add_argument("--fit-yoke-arm",action="store_true",help="Move the carrying
 parser.add_argument("--pickup-lane-mm",type=int,choices=(25,45,65))
 parser.add_argument("--ankle-balance",action="store_true")
 parser.add_argument("--arm-braking",action="store_true")
+parser.add_argument("--outboard-eyelet",action="store_true")
+parser.add_argument("--inspect-pin",action="store_true")
+parser.add_argument("--bearing-pin",action="store_true")
+parser.add_argument("--hold-aperture",action="store_true")
+parser.add_argument("--guided-pin",action="store_true")
+parser.add_argument("--pull-lip",action="store_true")
+parser.add_argument("--support-velocity",action="store_true")
+parser.add_argument("--level-eyelet",action="store_true")
 parser.add_argument("--unload-pin",action="store_true")
 parser.add_argument("--carry-velocity",action="store_true")
 parser.add_argument("--extract-eyelet",action="store_true")
@@ -507,6 +515,20 @@ if ((args.patch_lift or args.follow_pickup) and not args.track_tail_frame) or (a
     parser.error("Patch lifting requires material-frame tracking, tactile lift and grip control")
 if args.docked_pickup and not (args.pickup_rest and args.lift_tail and args.assembly_load): parser.error("--docked-pickup requires a measured rest, coordinated lift, and assembly load audit")
 if args.rear_span_mm and (not args.catch_pocket or args.open_side): parser.error("--rear-span-mm requires the two-rail pocket")
+if args.hold_aperture and not (args.patch_lift and args.pinch_force_n):
+    parser.error("--hold-aperture requires loaded finger patches and a pinch force target")
+if args.outboard_eyelet and not args.inspect_pin:
+    parser.error("--outboard-eyelet requires a measured clearance sweep")
+if args.inspect_pin and not args.parking_eyelet:
+    parser.error("--inspect-pin requires a parking eyelet")
+if args.bearing_pin and not args.guided_pin:
+    parser.error("--bearing-pin requires the monitored pin")
+if args.guided_pin and not args.extract_eyelet:
+    parser.error("--guided-pin requires eyelet extraction")
+if args.pull_lip and (not args.parking_eyelet or args.folded_tab):
+    parser.error("--pull-lip requires an unfolded eyelet tab")
+if args.level_eyelet and not args.extract_eyelet:
+    parser.error("--level-eyelet requires axial extraction")
 if args.unload_pin and not args.extract_eyelet:
     parser.error("--unload-pin requires axial eyelet extraction")
 if args.extract_eyelet and not (args.parking_eyelet and args.seated_lift):
@@ -1169,6 +1191,14 @@ if args.probe_dressing_delivery:
                 grip_trial["pickup_lane_mm"]=args.pickup_lane_mm
                 grip_trial["ankle_balance"]=args.ankle_balance
                 grip_trial["arm_braking"]=args.arm_braking
+                grip_trial["hold_aperture"]=args.hold_aperture
+                grip_trial["outboard_eyelet"]=args.outboard_eyelet
+                grip_trial["inspect_pin"]=args.inspect_pin
+                grip_trial["bearing_pin"]=args.bearing_pin
+                grip_trial["guided_pin"]=args.guided_pin
+                grip_trial["pull_lip"]=args.pull_lip
+                grip_trial["support_velocity"]=args.support_velocity
+                grip_trial["level_eyelet"]=args.level_eyelet
                 grip_trial["unload_pin"]=args.unload_pin
                 grip_trial["carry_velocity"]=args.carry_velocity
                 grip_trial["extract_eyelet"]=args.extract_eyelet
@@ -1457,6 +1487,14 @@ if args.probe_dressing_delivery:
     if args.pickup_lane_mm: seed_suffix+=f"_pickuplane{args.pickup_lane_mm}"
     if args.ankle_balance: seed_suffix+="_anklebalance"
     if args.arm_braking: seed_suffix+="_armbraking"
+    if args.hold_aperture: seed_suffix+="_holdaperture"
+    if args.outboard_eyelet: seed_suffix+="_outboardeyelet"
+    if args.inspect_pin: seed_suffix+="_inspectpin"
+    if args.bearing_pin: seed_suffix+="_bearingpin"
+    if args.guided_pin: seed_suffix+="_guidedpin"
+    if args.pull_lip: seed_suffix+="_pulllip"
+    if args.support_velocity: seed_suffix+="_supportvelocity"
+    if args.level_eyelet: seed_suffix+="_leveleyelet"
     if args.unload_pin: seed_suffix+="_unloadpin"
     if args.carry_velocity: seed_suffix+="_carryvelocity"
     if args.extract_eyelet: seed_suffix+="_extracteyelet"

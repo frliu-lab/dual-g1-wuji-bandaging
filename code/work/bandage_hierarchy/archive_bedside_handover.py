@@ -76,7 +76,16 @@ with ZipFile(media/(prefix+"_evidence.zip"),"w",ZIP_DEFLATED) as bundle:
                 t.get("peak_handle_slip_during_reception_mm") is not None and t["peak_handle_slip_during_reception_mm"]<=5 and
                 f.get("peak_receiving_hand_core_penetration_mm")==0 and
                 f.get("worst_cross_robot_penetration_mm")==0)
+            pin_audit=t.get("pin_audit") or {}
+            if pin_audit:
+                row["pin_audit"]={k:v for k,v in pin_audit.items() if "sweep" not in k}
+                for stage in ("initial_sweep","grasp_sweep"):
+                    if stage in pin_audit:
+                        row["pin_audit"][stage+"_peak_interference_mm"]=max(
+                            (pair[2] for step in pin_audit[stage] for pair in step["contacts"]),default=0.)
+            pin_removed=(pin_audit.get("initial_threaded") and pin_audit.get("lifted_clear_under_grasp_s") is not None)
             row["loaded_handoff_and_lift_pass"]=bool(
+                ("_parkingeyelet" not in config or pin_removed) and
                 row["reception_under_5mm_with_continuous_pressure_and_clearance"] and
                 t.get("web_crossed_tray") is False and
                 all(t.get(k) is not None and t[k]<=5. for k in ("peak_lift_spool_slip_mm","peak_lift_handle_slip_mm")) and t.get("thumb_rail_penetration_mm")==0 and
@@ -140,7 +149,7 @@ with ZipFile(media/(prefix+"_evidence.zip")) as bundle:
         common=[f for f in bundle.infolist() if not f.filename.startswith("runs/")]
         runs=[f for f in bundle.infolist() if f.filename.startswith("runs/")]
         published=set()
-        existing=sorted(media.glob(prefix+"_part[0-9][0-9].zip")) if args.extend_parts else []
+        existing=sorted((path for path in media.glob(prefix+"_part*.zip") if path.stem[len(prefix+"_part"):].isdigit()),key=lambda path:int(path.stem[len(prefix+"_part"):])) if args.extend_parts else []
         for old in existing:
             with ZipFile(old) as previous:
                 assert previous.testzip() is None
