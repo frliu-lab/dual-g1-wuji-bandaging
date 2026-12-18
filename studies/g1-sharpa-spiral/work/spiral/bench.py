@@ -1,46 +1,34 @@
-from touch import *
-import hashlib
-cases={'nominal':{},'half':dict(dt=.00025),'light':dict(mass=.046,mu=1.1,brake=.22),
-       'heavy':dict(mass=.062,mu=.9,brake=.27),'nofb':dict(feedback=False),'drop':dict(feedback=False,drop=True,end=1.4)}
-def metrics(z):
-    t=z['t']
-    angle=z['phi']
-    y=(z['x']-center)@axis
-    loc=angle>=angle[0]+2*np.pi
-    pitch=1000*(np.interp(angle[loc]-2*np.pi,np.maximum.accumulate(angle),y)-y[loc])
-    dist=np.linalg.norm(z['x']-CubicSpline(T,reels)(ease(t*25)),axis=1)
-    tilt=np.degrees(np.arccos(np.clip(z['axis']@axis,-1,1)))
-    both=z['fn'].min(axis=1)>.8
-    handoffs=[[float(t[a]),float(t[b-1])] for a,b in np.where(np.diff(np.r_[False,both,False]))[0].reshape(-1,2) if b-a>=5]
-    stats={name:float(z[name]) for name in ['dt','mass','mu','brake','min_pinch','max_load','max_loaded_axial_mm','max_compression_mm','tension_low','tension_high']}
-    stats.update(steps_checked=int(z['checked_steps']),unintended_contacts=int(z['bad_pairs']),
-        t_end_s=float(t[-1]),error_mm=float(dist.max()*1000),tilt_deg=float(tilt.max()),
-        turns=float((angle[-1]-angle[0])/(2*np.pi)),payout_mm=float(1000*(z['unwound'][-1]-z['unwound'][0])),
-        simultaneous_all_six_over_0_8_N_s=handoffs,
-        min_overlap_ms=round(min((b-a for a,b in handoffs),default=0)*1000),
-        advance_mm=float(1000*(y[0]-y[-1])),pitch_mm=[float(pitch.min()),float(pitch.max())] if len(pitch) else [],
-        joint_range_excess_rad=float(max(0,(z['q']-hi).max(),(lo-z['q']).max())))
-    stats['pass_sim']=bool(stats['steps_checked']==round(8.21/stats['dt'])+1 and not stats['unintended_contacts'] and
-        stats['t_end_s']==7.96 and stats['error_mm']<5 and stats['tilt_deg']<6 and stats['min_pinch']>1 and
-        stats['max_loaded_axial_mm']<5 and stats['max_load']<8 and stats['tension_low']>.05 and stats['tension_high']<1. and
-        len(handoffs)==4 and stats['min_overlap_ms']>80 and stats['turns']>=2 and not stats['joint_range_excess_rad']
-        and 0<min(pitch) and max(pitch)<42 and stats['payout_mm']>580)
-    return stats
-def summarize():
-    results={}
-    for c,kwargs in cases.items():
-        if '--rerun' in sys.argv:
-            simulate(save=c,inspect=c not in ('drop','nofb'),**kwargs)
-        z=dict(np.load(folder/(c+'.npz')))
-        results[c]=metrics(z)
-        print(c,results[c]['pass_sim'],results[c]['min_overlap_ms'],results[c]['pitch_mm'],results[c]['steps_checked'])
-    nom=dict(np.load(folder/'nominal.npz'))
-    half=dict(np.load(folder/'half.npz'))
-    results['halfstep_max_center_difference_mm']=float(np.linalg.norm(nom['x']-half['x'],axis=1).max()*1000)
-    results['nominal_sha256']=hashlib.sha256((folder/'nominal.npz').read_bytes()).hexdigest()
-    results['pass']=all(results[c]['pass_sim'] for c in ('nominal','half','heavy','light')) and results['halfstep_max_center_difference_mm']<.5
-    (folder/'checks.json').write_text(json.dumps(results,indent=2))
-    assert results['pass']
-    print('delta mm',results['halfstep_max_center_difference_mm'])
-if __name__=='__main__':summarize()
+"""Isolated three-pad test with the same joint dynamics, previous torso fixed."""
+from servo_sim import *
+from tool_audit import clearance
+def bench(name='test',dt=.0005,path='seat_best',mass=.038,mu=.78,load=.1,end=18.94,delay=.18,save=True,**params):
+    t=10.6+dt*np.arange(round((end-10.6)/dt))
+    nom=np.tile(np.load(old/'left.npz')['bridge'][-1],(len(t),1))
+    nom[:,:29]=trajectory(t,path,delay)
+    nom[:,24]-=.036*np.exp(-((t-10.94)/.135)**2)
+    nom[:,25]-=.129*(np.exp(-((t-11.56)/.54)**4)+np.exp(-((t-18.27)/.54)**4))
+    drive=Drive(dt,nom,**params)
+    hist=[];qs=[]
+    for j,q in enumerate(nom):
+        qact=drive.pose(np.clip(q,lo,hi))
+        P=d.xpos[bodies.ravel()]+np.einsum('ijk,ik->ij',d.xmat[bodies.ravel()].reshape(-1,3,3),m.geom_pos[padids.ravel()])
+        R=d.xmat[bodies[0]].reshape(3,3,3)
+        if j==0:
+            cutter=Cutter(dt,tp.C0,tp.B0,P[:3],mass,mu)
+            prevR=R
+        rot=R@prevR.transpose(0,2,1)
+        prevR=R
+        spin=np.ascontiguousarray((rot[:,[2,0,1],[1,2,0]]-rot[:,[1,2,0],[2,0,1]])*(.5/dt))
+        data=cutter.advance(P[:3],spin,.45 if 14.879<=t[j]<15.014 else 0.,[0.,0.,-load if 13.62<=t[j]<13.78 else 0.])
+        drive.update(j,P,data,save=save and j%4==0)
+        hist.append(data.copy());qs.append(qact)
+    h=np.array(hist)
+    if save:np.savez(work/(name+'.npz'),t=t,trace=h,q=np.array(qs),**drive.export())
+    i=(t>11.55)&(t<18.28)
+    peak=h[i,50:53].max(1)
+    print(name,'normal',h[i,13:16].min(0),h[i,13:16].max(0),'fric',peak.max(),t[i][peak.argmax()],'slip',h[i,19:22].sum()*dt,'offset',np.hypot(h[i,24:27],h[i,27:30]).max()*1000,'gap',clearance(h).min(),'other',h[:,19:22].sum()*dt)
+    fail=np.nonzero((h[:,19:22]>0))
+    print('sliding',np.max(h[fail[0],13+fail[1]],initial=0),np.max(h[:,53:56]),t[fail[0]][:1],t[fail[0]][-1:])
+    return t,h
+if __name__=='__main__':bench()
 

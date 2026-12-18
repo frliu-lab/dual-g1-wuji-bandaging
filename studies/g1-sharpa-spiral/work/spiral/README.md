@@ -1,6 +1,8 @@
 # Video retargeting · Single G1 with two Sharpa Wave hands
 
-**Latest experiment** | [Three-finger contact, free scissors and longer tail](DYNAMIC.md) | [Robot-only preview](../../outputs/video_retarget/dynamic/robot_preview.mp4) | [Release control](../../outputs/video_retarget/dynamic/Grasp_release.mp4) | [Results](../../outputs/video_retarget/dynamic/results.json)
+**Latest experiment** | [Finger torque control and simulated touch](SERVO.md) | [Robot video](../../outputs/video_retarget/servo/robot_preview.mp4) | [Feedback comparison](../../outputs/video_retarget/servo/Grip_feedback.mp4) | [Full results](../../outputs/video_retarget/servo/results.json)
+
+**Kinematic fingers with free scissors** | [Three-finger contact, free scissors and longer tail](DYNAMIC.md) | [Robot-only preview](../../outputs/video_retarget/dynamic/robot_preview.mp4) | [Release control](../../outputs/video_retarget/dynamic/Grasp_release.mp4) | [Results](../../outputs/video_retarget/dynamic/results.json)
 
 **Quasi-static scissors baseline** | [Tabletop pickup, four exchanges, hand-held spring scissors and thumb finish](MANUAL.md) | [Robot-only preview](../../outputs/video_retarget/manual/robot_preview.mp4) | [Results](../../outputs/video_retarget/manual/results.json)
 
@@ -9,6 +11,8 @@
 **Flexible wrap** — [Bare roll and flexible cloth](CLOTH.md) · [Robot-only preview](../../outputs/video_retarget/cloth/robot_preview.mp4) · [Results](../../outputs/video_retarget/cloth/results.json)
 
 **Previous experiment** — [Tactile feedback and a freely moving dispenser](TACTILE.md) · [Robot-only comparison views](../../outputs/video_retarget/tactile/robot_preview.mp4)
+
+## Original eight-second kinematic fit
 
 [Robot-only preview](../../outputs/video_retarget/robot_preview.mp4) · [58-joint trajectory](../../outputs/video_retarget/G1_Sharpa.npz) · [Geometric checks](../../outputs/video_retarget/metrics.json)
 
@@ -41,4 +45,5 @@ The archive includes the actual early IK warm start in `solution.npz`. Its grip 
 6. `finish.py` adds finer constraints around the exchanges and saves a candidate after discrete checks.
 
 For an independent fresh fit, add the [MediaPipe Hand Landmarker task file](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task) at `work/spiral/hand.task`, install MediaPipe and OpenCV, then run `track.py` and `solve.py` before the refinement steps. A fresh seed may yield a different local optimum. The joint file stores `q` in radians, `names` in column order, `time_s`, `phase` in radians, `reel` in metres, binary observation availability in `confidence`, the grip schedule and sampled diagnostics. Right precedes left.
+
 
