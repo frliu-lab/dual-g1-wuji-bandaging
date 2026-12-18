@@ -1,5 +1,7 @@
 # Video retargeting · Single G1 with two Sharpa Wave hands
 
+**Sharpa handoff study · full acceptance pending** | [中文复核](HANDOFF_CN.md) | [Finger clearance and roll contact](FEED.md) | [Paired trial](../../outputs/video_retarget/feed/land2_record.json) | [Contact comparison](../../outputs/video_retarget/feed/contact_comparison.json)
+
 **Hand motion review** | [Finger motion, visible mesh checks and unresolved cloth intersections](HANDS.md) | [Robot comparison](../../outputs/video_retarget/dex/review_preview.mp4) | [Measured results](../../outputs/video_retarget/dex/summary.json)
 
 **Whole-body baseline** | [Floating G1 and two tactile hands](WBC.md) | [Robot film](../../outputs/video_retarget/fullbody/robot_preview.mp4) | [Foot pressure and torques](../../outputs/video_retarget/fullbody/WBC_support.mp4) | [Trial results](../../outputs/video_retarget/fullbody/results.json)
@@ -49,6 +51,7 @@ The archive includes the actual early IK warm start in `solution.npz`. Its grip 
 6. `finish.py` adds finer constraints around the exchanges and saves a candidate after discrete checks.
 
 For an independent fresh fit, add the [MediaPipe Hand Landmarker task file](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task) at `work/spiral/hand.task`, install MediaPipe and OpenCV, then run `track.py` and `solve.py` before the refinement steps. A fresh seed may yield a different local optimum. The joint file stores `q` in radians, `names` in column order, `time_s`, `phase` in radians, `reel` in metres, binary observation availability in `confidence`, the grip schedule and sampled diagnostics. Right precedes left.
+
 
 
 

@@ -1,8 +1,15 @@
+import sys
+if '--feed' in sys.argv:
+    from feed_release import load_pair
+    verified=load_pair(sys.argv[sys.argv.index('--feed')+1])
 from wbc_view import *
-stats=json.loads((work/'results.json').read_text())
-assert stats['pass']
-assert stats['nominal_sha256']==hashlib.sha256((work/'main.npz').read_bytes()).hexdigest()
-z=dict(np.load(work/'main.npz'))
+if '--feed' in sys.argv:
+    work,stats,z=verified
+else:
+    stats=json.loads((work/'results.json').read_text())
+    assert stats['pass']
+    assert stats['nominal_sha256']==hashlib.sha256((work/'main.npz').read_bytes()).hexdigest()
+    z=dict(np.load(work/'main.npz'))
 from tool_audit import clearance
 effort=z['dynamics'][:,13:16]
 distance=clearance(z['tool'])

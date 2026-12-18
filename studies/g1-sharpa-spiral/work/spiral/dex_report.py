@@ -10,7 +10,8 @@ def series(name):
     web=read(name+'_web')
     assert a['sha256']==web['sha256']
     w=np.array(web['penetration_mm'])
-    assert len(w)==800 and abs(w.max()+a['minimum_mm']['cloth_visual'])<1.e-5
+    signed_gap=a['minimum_mm']['cloth_visual']
+    assert len(w)==800 and abs(w.max()-max(0.,-(signed_gap or 0.)))<1.e-5
     hand=a['hand']
     def span(u):
         return dict(positive=int(np.sum(u>0)),above_1mm=int(np.sum(u>1.)),mean_mm=float(u.mean()),max_mm=float(u.max()))
