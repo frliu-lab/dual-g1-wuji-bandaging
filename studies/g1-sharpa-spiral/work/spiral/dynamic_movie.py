@@ -1,0 +1,137 @@
+from dynamic_view import *
+stats=json.loads((work/'results.json').read_text())
+assert stats['pass']
+assert stats['nominal_sha256']==hashlib.sha256((work/'main.npz').read_bytes()).hexdigest()
+z=dict(np.load(work/'main.npz'))
+from tool_audit import clearance
+effort=z['dynamics'][:,13:16]
+distance=clearance(z['tool'])
+cams.extend([
+ camera(147,-14,.50,home+upZ*.07),camera(135,-38,.48,[.34,-.19,.80]),
+ camera(196,61,.49,[.30,-.062,.915]),camera(215,18,.37,[.317,-.035,.935]),
+ camera(175,-11,1.03,[.30,0.,.993]),camera(171,82,.344,[.33,-.011,.96]),
+ camera(167,36,.52,[.30,-.07,.925]),camera(147,11,.55,[.34,.04,.935]),
+ camera(215,-35,.57,[.34,.12,.82]),camera(189,-66,.58,[.343,-.137,.775])])
+cams.extend([camera(183,60,.34,[.32,-.089,.91]),camera(181,3,.41,[.36,-.16,.785]),camera(182,64,.43,[.35,.02,.945]),camera(194,79,.365,[.33,.0,.94])])
+def pair(k,detail):
+    if k<90:return 8,4
+    if k<140:return 11,16
+    if k<340:return 2,1 if detail else 0
+    if k<395:return 8,0
+    if k<437:return 8,15
+    if k<476:return 8,10
+    if k<544:return 8,14
+    if k<585:return 8,15
+    if k<625:return 8,12
+    if k<730:return 8,9
+    return 8,17
+def caption(k,detail):
+    sim='单机双手   /   仿真扩展段'
+    below='下方剖视   /   隐藏桌面'
+    if k<90:return '桌面取卷',sim,'左手抓握','绿色表示指腹受力','绷带卷直立在平桌上。左手三指合拢，提起绷带卷后转腕，对准裸前臂。'
+    if k<140:return '带头定位',sim,'压敏带头',below,'左手用卷面将带头压在前臂下方，随后拉开展带。绿色细线标出带头。'
+    if k<340:return ('正面近景' if detail else '真人示范'),('绿色表示指腹受力' if detail else '有来医生   ·   原片 01:15–01:23'),('侧面视角' if detail else '机器人仿真'),'直接抓卷   /   双手交接','金色区间表示双手共同持卷。接带手持续受力后，另一只手松开。原片已有底层，仿真从裸前臂开始。'
+    if k<395:return '留出裁切空间',sim,'左手保持张力','右手离卷','左手将余卷移开，露出带尾的裁切线。右手转向桌上的弹簧剪。'
+    if k<455:return '右手取剪',sim,'三指抓持','弹簧剪   /   自由刚体','右手拇指、食指与中指夹紧剪柄。指腹变绿表示接触受力，剪刀靠三指接触和摩擦离开桌面。'
+    if k<544:return '左手持卷，右手裁切',sim,'剪刃与布带',below,'右手收紧剪柄。两刃依次剪开裁切线上的 11 列材料，蓝色细线标出断开的带尾。'
+    if k<585:return '放回剪刀',sim,'右手松开','桌面侧视','右手将弹簧剪放回桌面，左手握着余卷转向桌面。'
+    if k<625:return '放下余卷',sim,'左手松开','桌面近景','余卷落回平桌，左手松开。裁下的布带留在前臂上，末端尚未压实。'
+    if k<730:return '右手压紧带尾',sim,'拇指沿蓝线抹压',below,'右拇指沿带尾横向抹压。指腹变绿表示接触布带，粘接点数由布层接触计算。'
+    return '松手后观察',sim,'带尾贴合',below,'双手已离开布带。蓝线标出带尾，布层通过摩擦与自粘保持贴合。'
+def canvas(k,a,b,detail):
+    j=k*20
+    t=k/25
+    img=Image.new('RGB',(1920,1080),bg)
+    dr=ImageDraw.Draw(img)
+    dr.rectangle([40,35,47,83],fill=teal)
+    label(dr,69,56,'前臂螺旋包扎',45,white,True)
+    label(dr,386,59,'单台 G1  ×  双 Sharpa Wave',30,muted)
+    label(dr,1880,58,f'{t:05.2f}  /  32.00 s    ·    {k+1:03d} / 800 帧',28,white,False,'rm')
+    l0,l1,r0,r1,desc=caption(k,detail)
+    label(dr,40,127,l0,32,white,True)
+    label(dr,920,127,l1,24,muted,False,'rm')
+    label(dr,968,127,r0,32,teal,True)
+    label(dr,1880,127,r1,24,muted,False,'rm')
+    img.paste(a,(40,163));img.paste(b,(968,163))
+    dr.rectangle([40,857,1880,862],fill='#33465b')
+    dr.rectangle([40,857,40+round(k*1840/799),862],fill=teal)
+    for t0,t1 in stats['main']['overlaps_s']:
+        dr.rectangle([40+round(t0*1840/31.96),854,40+round(t1*1840/31.96),865],fill=gold)
+    for q in [90,140,340,395,476,544,625,730]:
+        tick=40+round(q*1840/799)
+        dr.line([tick,847,tick,871],fill=white,width=3)
+    tick=40+round(k*1840/799)
+    dr.ellipse([tick-9,851,tick+9,869],fill=white)
+    fn=z['sense'][j].reshape(2,3)
+    both=np.min(z['fn'][j])>.8
+    right,title=fn[0],'右手  ·  持卷指腹力'
+    if 340<=k<625:right,title=effort[j],'右手  ·  剪柄法向力'
+    if k>=625:right,title=[z['logkey'][j,1]],'右手  ·  带尾接触力'
+    for x,v,name in [(40,right,title),(502,fn[1],'左手  ·  持卷指腹力')]:
+        label(dr,x,907,name,24,muted)
+        for ii,f in enumerate(v):
+            px=x+130*ii
+            label(dr,px,954,['拇','食','中'][ii],22,muted)
+            label(dr,px+32,954,f'{f:.2f} N' if len(v)==1 else f'{f:.1f} N',22,white,True)
+            dr.rectangle([px,981,px+107,988],fill='#33465b')
+            if f>.03:dr.rectangle([px,981,px+int(min(1,f/(.3 if len(v)==1 else 7))*107),988],fill=teal)
+    if k<90 or 585<=k<625:
+        p,v='桌面支撑力',f"{z['rack'][j]:.2f} N"
+        s,y='卷心离桌高度',f"{(z['x'][j,2]-.730)*1000:.0f} mm"
+        stage='放回桌面' if k>=585 else '靠近绷带卷' if t<1.48 else '左手抓稳' if t<1.62 else '提卷转腕'
+    elif k<140:
+        load,n=z['press'][k*4]
+        p,v='带头压紧力',f'{load:.2f} N'
+        s,y='带头粘接点',f'{int(n)} / 11'
+        stage='接近前臂' if n==0 else '压稳带头' if load>.01 else '展开布带'
+    elif k<340:
+        p,v='卷端张力',f"{z['tension'][j]:.2f} N"
+        s,y='卷绕角度',f"{(z['phi'][j]-z['phi'][2800])/(2*np.pi):.2f} 圈"
+        stage='双手交接' if both else ('右手持卷' if fn[0].sum()>fn[1].sum() else '左手持卷')
+    elif k<585:
+        bc=int(z['logkey'][j,2])
+        p,v='剪刃夹角',f"{np.degrees(z['tool'][j,12]):.1f}°"
+        s,y='已剪开列数',f'{bc} / 11'
+        if k<450 or k>=562:
+            s,y='剪刀桌面支撑力',f"{z['dynamics'][j,22]:.2f} N"
+        if 450<=k<562:
+            p,v='剪刃与前臂间距',f"{distance[j]:.1f} mm"
+        stage='右手取剪' if t<17.20 else '提起剪刀' if k<450 else '对齐裁切线' if t<20.48 else '剪断布带' if bc<11 else '裁断完成' if k<544 else '放回剪刀'
+    else:
+        dur=max(0,t-stats['main']['thumb_off_s'])
+        p,v='末端粘接点',f"{(z['bonds'][k*4,55]>=0).sum()} / 11"
+        s,y='双手松开后',f'{dur:.2f} s'
+        stage='松手后观察' if dur>0 else '靠近带尾' if t<stats['main']['thumb_on_s'] else '拇指抹压'
+    for x,title,value in [(970,p,v),(1240,s,y),(1520,'操作阶段',stage)]:
+        label(dr,x,907,title,24,muted)
+        label(dr,x,960,value,35,(gold if both else teal) if x==1520 else white,True)
+    label(dr,40,1034,desc,22,muted)
+    label(dr,1880,1034,'仿真数据  /  未经实机验证',22,muted,False,'rm')
+    return img
+def run(detail=False):
+    name='Sharpa_dynamic' if detail else 'Human_G1_Sharpa_dynamic'
+    if not detail:
+        video=ff.read_frames(str(out/'forearm_spiral_75s_83s.mp4'),pix_fmt='rgb24')
+        meta=next(video)
+        assert meta['fps']==25 and meta['size']==(1280,720)
+    writer=ff.write_frames(str(work/(name+'.mp4')),(1920,1080),fps=25,codec='libx264',macro_block_size=1,output_params=['-crf','16','-preset','fast','-movflags','+faststart','-threads','4'],ffmpeg_log_level='error')
+    writer.send(None)
+    with mj.Renderer(m,height=672,width=912,max_geom=3000) as r:
+        for k in range(800):
+            i,j=pair(k,detail)
+            if not detail and 140<=k<340:
+                src=Image.frombytes('RGB',(1280,720),next(video))
+                a=src.crop((302,0,1279,720)).resize((912,672),Image.Resampling.LANCZOS)
+            else:a=view(r,z,k*20,cams[i])
+            b=view(r,z,k*20,cams[j])
+            img=canvas(k,a,b,detail)
+            if k in [0,42,109,154,279,420,486,513,515,517,604,690,799]:img.resize((1152,648)).save(work/(name+str(k)+'.jpg'),quality=94)
+            writer.send(img.tobytes())
+    writer.close()
+    if not detail:video.close()
+if __name__=='__main__':run('--detail' in sys.argv)
+
+
+
+
+
