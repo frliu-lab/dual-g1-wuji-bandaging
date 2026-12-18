@@ -1,0 +1,251 @@
+/* Explicit damped mass-spring textile, SI units. Rows along wrap, columns across.
+   The only prescribed row is the moving peel line of the remaining roll.
+   A seam splits the cloth topology; neither side is clamped at the seam. */
+#include <math.h>
+#include <string.h>
+#include <stdlib.h>
+#define API __declspec(dllexport)
+#define M 160
+#define N 11
+#define DX .0118
+#define DS .0115
+#define R .046
+#define H .00076
+#define MASS .000010
+#define PI 3.141592653589793
+typedef struct {double x,y,z;} V;
+static inline V plus(V a,V b){return (V){a.x+b.x,a.y+b.y,a.z+b.z};}
+static inline V sub(V a,V b){return (V){a.x-b.x,a.y-b.y,a.z-b.z};}
+static inline V mul(V a,double s){return (V){a.x*s,a.y*s,a.z*s};}
+static inline double dot(V a,V b){return a.x*b.x+a.y*b.y+a.z*b.z;}
+static inline double len(V a){return sqrt(dot(a,a));}
+static inline V norm(V a){return mul(a,1./fmax(1.e-12,len(a)));}
+static inline V rad(double p){return (V){sin(p),0,cos(p)};}
+static inline V tanv(double p){return (V){cos(p),0,-sin(p)};}
+typedef struct {
+    V x,v,f,drag;
+    int bond;
+    double u,w;
+} Point;
+static Point P[M*N];
+static int rows,seam,stepno,broken,formed;
+static double L0,stick,rest,damp,flex=.52;
+static double probe=0;
+API void probe_load(double newtons){probe=newtons;}
+API void remove_tack(void){stick=0;}
+API void setbend(double stiffness){flex=stiffness;}
+static V peel[N];
+static V digit[80];static double dr[80];static int nd;
+static double soft_k=26.,crosswise=.34,end_factor=1;
+static double twist_k=0;
+API void twist_stiffness(double k){twist_k=k;}
+API void tab(double scale){end_factor=scale;}
+API void hem(double k){crosswise=k;}
+API void compliance(double k){soft_k=k;}
+API void digits(int count,V *x,double *radius){
+    nd=count;
+    for(int i=0;i<count;i++){digit[i]=x[i];dr[i]=radius[i];}
+}
+static inline void spring(Point *a,Point *b,double L,double k){
+    V d=sub(b->x,a->x); double l=len(d)+1e-14;
+    double visc=(twist_k>0 && a>=P+90*N && a<P+96*N)?.027:damp;
+    double pull=(l-L)*k+visc*dot(d,sub(b->v,a->v))/l;
+    V f=mul(d,pull/l);a->f=plus(a->f,f);b->f=sub(b->f,f);
+}
+static inline void bend(Point *a, Point *b, Point *c,double k){
+    V D=sub(plus(a->x,c->x),mul(b->x,2));
+    V F=mul(D,k);
+    a->f=sub(a->f,F);c->f=sub(c->f,F);b->f=plus(b->f,mul(F,2));
+}
+static inline V mix(V a,V b,double u){return plus(mul(a,1-u),mul(b,u));}
+static inline V interp(Point *b,double u,double w){
+    return mix(mix(b->x,b[1].x,u),mix(b[N].x,b[N+1].x,u),w);
+}
+static inline void send(Point *p,Point *b,double u,double w,V force){
+    p->f=plus(p->f,force);
+    b->f=sub(b->f,mul(force,(1-u)*(1-w)));
+    b[1].f=sub(b[1].f,mul(force,u*(1-w)));
+    b[N].f=sub(b[N].f,mul(force,(1-u)*w));
+    b[N+1].f=sub(b[N+1].f,mul(force,u*w));
+}
+static inline void layer(int i,int j,V normal){
+    Point *p=&P[i*N+j];
+    if(p->bond>=0){
+        Point *b=&P[p->bond]; double u=p->u,w=p->w;
+        V d=sub(sub(p->x,interp(b,u,w)),mul(normal,H));
+        double g=dot(d,normal);
+        if(g>.0028 || dot(d,d)>.004*.004 || (stick<=0 && g>0)){p->bond=-1;broken++;}
+        else{
+            V dv=sub(p->v,mix(mix(b->v,b[1].v,u),mix(b[N].v,b[N+1].v,u),w));
+            double k=stick*((i==93 || i==94)?end_factor:1.);
+            V f=stick>0 ? sub(mul(d,-k),mul(dv,.012)) : mul(normal,-.015*dot(dv,normal));
+            if(g<0)f=sub(f,mul(normal,430*g));
+            send(p,b,u,w,f);return;
+        }
+    }
+    if(stepno%12!=0 || i<17)return;
+    double best=.00165; int found=-1;double bu=0,bw=0;
+    for(int l=i-30;l<=i-19;l++)if(l>=0&&l!=seam){
+        for(int k=0;k<N-1;k++){
+            Point *b=&P[l*N+k]; V r=sub(p->x,b->x);
+            if(dot(r,r)>.00045)continue;
+            V x=sub(b[1].x,b->x),z=sub(b[N].x,b->x);
+            double xx=dot(x,x),zz=dot(z,z),xz=dot(x,z);
+            double det=xx*zz-xz*xz;
+            if(det<1e-13)continue;
+            double u=(dot(x,r)*zz-dot(z,r)*xz)/det, w=(dot(z,r)*xx-dot(x,r)*xz)/det;
+            if(u<-.04||u>1.04||w<-.04||w>1.04)continue;
+            u=fmax(0,fmin(1,u));w=fmax(0,fmin(1,w));
+            V diff=sub(p->x,interp(b,u,w));
+            if(dot(diff,normal)<-.00025)continue;
+            double d=len(diff);
+            if(d<best){best=d;found=l*N+k;bu=u;bw=w;}
+        }
+    }
+    if(found>=0){
+        p->bond=found;p->u=bu;p->w=bw;formed++;
+    }
+}
+API int init(double phi,double y,double freeL,double adhesive,double preload){
+    memset(P,0,sizeof(P));stick=adhesive;rest=preload;damp=.012;
+    seam=-1;stepno=formed=broken=0;
+    int wound=42;
+    rows=wound+(int)round(freeL/DS);
+    L0=wound*DS+freeL/rest;
+    for(int i=0;i<=rows;i++){
+        double dist=(i-wound)*DS*rest;
+        double a=phi+fmin(0.,dist)/.0467;
+        double radius=R+.00033+(i>=25?H:0.);
+        V base=plus(mul(rad(a),radius),mul(tanv(a),fmax(0.,dist)*freeL/((rows-wound)*DS*rest)));
+        base.y=y-dist*.078+fmax(0,dist)*.078;
+        for(int j=0;j<N;j++){
+            Point *p=&P[i*N+j]; p->x=base;p->x.y+=DX*(j-5);p->bond=-1;
+            if(i==rows)peel[j]=p->x;
+        }
+    }
+    return rows;
+}
+API int advance(double step,int nt,double payout,V *rim,V *pads,int cut,double *out){
+    double length=L0+payout;
+    double ds=length-(rows-1)*DS;
+    if(seam<0 && ds>=1.7*DS && rows<M-1){
+        for(int j=0;j<N;j++){
+            Point *p=&P[rows*N+j];p[N]=*p;
+            p->x=mix(p[-N].x,p->x,DS/ds);
+            p->v=mix(p[-N].v,p->v,DS/ds);
+        }
+        rows++;ds-=DS;
+    }
+    /* Ideal trimming event. The disconnected offcut is removed. A sentinel
+       row is kept for the feed API, with no connection to the free edge. */
+    if(cut>=0 && seam<0){seam=cut;rows=cut+1;}
+    if(seam>=0)ds=DS;
+    ds=fmax(ds,.25*DS);
+    double dt=step/nt;
+    unsigned char near[16*N][80];unsigned char nnear[16*N]={0};
+    if(seam<0)for(int i=0;i<15*N;i++){
+        V p=P[rows*N-1-i].x;
+        for(int k=0;k<nd;k++){
+            V d=sub(p,digit[k]);
+            if(dot(d,d)<(dr[k]+.004)*(dr[k]+.004))near[i][nnear[i]++]=k;
+        }
+    }
+    double twist=0;V reaction={0};double squeeze=0;
+    for(int substep=1;substep<=nt;substep++){
+        for(int j=0;j<N;j++){
+            Point *p=&P[rows*N+j];
+            p->x=mix(peel[j],rim[j],(double)substep/nt);
+            p->v=mul(sub(rim[j],peel[j]),1./step);
+        }
+        for(int i=0;i<(rows+1)*N;i++)P[i].f=(V){0,-2.05*MASS,-9.593*MASS};
+        if(seam>0 && probe>0){
+            for(int c=0;c<N;c++){
+                Point *tip=&P[seam*N+c];V radial=tip->x;radial.y=0;
+                tip->f=plus(tip->f,mul(norm(radial),probe/N));
+            }
+        }
+        for(int i=0;i<=rows;i++){
+            double l=i==rows-1?ds:DS,diag=sqrt(l*l+DX*DX);
+            for(int j=0;j<N;j++){
+                Point *p=&P[i*N+j];
+                if(j<N-1)spring(p,p+1,DX,85);
+                /* Transverse reinforcement in the last 34.5 mm. */
+                if(j<N-2)bend(p,p+1,p+2,(i>=91 && i<=94)?crosswise:.34);
+                if(i<rows&&i!=seam){
+                    spring(p,p+N,l,144*DS/l);
+                    if(j<N-1){
+                        spring(p,p+N+1,diag,24);
+                        spring(p+1,p+N,diag,24);
+                        /* Mixed difference penalty on twist of the end strip. */
+                        if(i>=91 && i<94 && twist_k>0){
+                            V r=sub(sub(p[N+1].x,p[N].x),sub(p[1].x,p->x));
+                            V dv=sub(sub(p[N+1].v,p[N].v),sub(p[1].v,p->v));
+                            V v=plus(mul(r,twist_k),mul(dv,.010));
+                            p->f=sub(p->f,v);p[N+1].f=sub(p[N+1].f,v);
+                            p[1].f=plus(p[1].f,v);p[N].f=plus(p[N].f,v);
+                        }
+                    }
+                if(i<rows-1&&i+1!=seam)bend(p,p+N,p+2*N,flex);
+                }
+            }
+        }
+        for(int i=0;i<rows;i++)for(int j=0;j<N;j++){
+            Point *p=&P[i*N+j];
+            V u=p->x;u.y=0;
+            double rr=len(u);
+            if(rr<.055){
+                V n=mul(u,1./fmax(rr,1.e-9));
+                if(rr<R+H*.5){
+                    double vn=dot(p->v,n);
+                    double fn=fmax(0,(R+.5*H-rr)*1000-.041*vn);
+                    V vt=sub(p->v,mul(n,vn));
+                    p->drag=plus(p->drag,mul(vt,dt));
+                    V f=plus(mul(p->drag,260),mul(vt,.022));
+                    double q=fmin(1,.67*fn/(len(f)+1.e-14));p->drag=mul(p->drag,q);
+                    p->f=plus(p->f,sub(mul(n,fn),mul(f,q)));squeeze+=fn;
+                }else p->drag=(V){0};
+                layer(i,j,n);
+            }
+            if(seam<0 && i>=rows-15)for(int g=0;g<6;g++){
+                V dif=sub(p->x,pads[g]);
+                if(dot(dif,dif)<.010*.010){
+                    V n=norm(dif);
+                    double normal=fmax(0,(.010-len(dif))*420-.022*dot(n,p->v));
+                    p->f=plus(p->f,mul(n,normal));
+                }
+            }
+            if(seam<0 && i>=rows-15){
+                int L=rows*N-1-i*N-j;
+                for(int g=0;g<nnear[L];g++){
+                    int k=near[L][g];
+                    V dif=sub(p->x,digit[k]);
+                    if(dot(dif,dif)<dr[k]*dr[k]){
+                        V normal=norm(dif);
+                        double push=fmax(0,(dr[k]-len(dif))*soft_k-.010*dot(normal,p->v));
+                        p->f=plus(p->f,mul(normal,push));
+                    }
+                }
+            }
+        }
+        for(int j=0;j<N;j++){
+            V ff=P[rows*N+j].f;
+            reaction=plus(reaction,ff);
+            for(int c=0;c<3;c++)out[7+c]+=((double*)&ff)[c]*(j-5)*DX/nt;
+        }
+        for(int i=0;i<rows*N;i++){
+            Point *p=&P[i];
+            p->v=mul(plus(p->v,mul(p->f,dt/MASS)),1-4*dt);
+            p->x=plus(p->x,mul(p->v,dt));
+        }
+        stepno++;
+    }
+    for(int j=0;j<N;j++)peel[j]=rim[j];
+    out[0]=reaction.x/nt;out[1]=reaction.y/nt;out[2]=reaction.z/nt;
+    if(seam>=0){out[0]=out[1]=out[2]=out[7]=out[8]=out[9]=0;}
+    out[3]=squeeze/nt;out[4]=formed;out[5]=broken;out[6]=ds;
+    return rows;
+}
+API void snapshot(V *output,double *bonds){
+    for(int i=0;i<(rows+1)*N;i++){output[i]=P[i].x;bonds[i]=P[i].bond;}
+}
+

@@ -22,7 +22,7 @@ def quat(matrix):
     return values(np.roll(Rotation.from_matrix(matrix).as_quat(),1))
 def radial(theta):
     return np.cos(theta)*up+np.sin(theta)*front
-def build(grips=False):
+def build(grips=False,web=False):
     root=ET.parse(g1/'g1_29dof.xml').getroot()
     for child in list(root):
         if child.tag not in ('asset','worldbody','compiler','contact'): root.remove(child)
@@ -69,7 +69,7 @@ def build(grips=False):
     ET.SubElement(root,'visual')
     ET.SubElement(root.find('visual'),'global',offwidth='1600',offheight='1200')
     if grips:
-        if grips=='pads':
+        if grips in ('pads','bare'):
             for side in sides:
                 for finger in ('thumb','index','middle'):
                     nm=side+'_'+finger
@@ -84,6 +84,36 @@ def build(grips=False):
         ribbon.find('geom').set('contype','1')
         ribbon.find('geom').set('conaffinity','1')
         world.find("geom[@name='forearm']").set('size','.0474')
+        if grips=='bare':
+            for sign in (-1,1):
+                reel.remove(reel.find(f"geom[@name='sleeve{sign}']"))
+                reel.remove(reel.find(f"geom[@name='core{sign}']"))
+            reel.find('geom').set('size','.027 .059')
+            ribbon.find('geom').set('size',values([.059,.068,.0008]))
+            ribbon.find('geom').set('contype','0')
+            ribbon.find('geom').set('conaffinity','0')
+            world.find("geom[@name='forearm']").set('size','.049')
+            tray=ET.SubElement(world,'body',name='rest',mocap='true',pos='0 0 -1')
+            for sign in (-1,1):
+                ET.SubElement(tray,'geom',name='rail'+str(sign),type='capsule',size='.0025',fromto=values([sign*.006,-.12,0,sign*.006,.018,0]),rgba='.43 .56 .63 1')
+    if web:
+        ET.SubElement(assets,'texture',type='2d',name='weave',height='512',width='512',builtin='flat',rgb1='1 1 1')
+        ET.SubElement(assets,'material',name='cotton',texture='weave',specular='.035',shininess='.08',texuniform='false')
+        reel.find('geom').set('material','cotton')
+        # A display skin. The renderer replaces these rest vertices with the
+        # independently integrated textile state for each frame.
+        count=120*11
+        vertices=np.array([[i*.0115,j*.0118,0.] for i in range(120) for j in range(11)])
+        faces=[]
+        for r in range(119):
+            for j in range(10):
+                a=r*11+j
+                faces.extend([[a,a+11,a+1],[a+1,a+11,a+12]])
+        uv=np.array([[j/10.,i*.0115/.118] for i in range(120) for j in range(11)])
+        skin=ET.SubElement(assets,'skin',name='gauze',vertex=values(vertices.flatten()),material='cotton',
+                           face=values(np.array(faces).flatten()),texcoord=values(uv.flatten()),rgba='.965 .953 .906 1')
+        ET.SubElement(skin,'bone',body='world',bindpos='0 0 0',bindquat='1 0 0 0',
+                      vertid=values(range(count)),vertweight=values([1]*count))
     return mj.MjModel.from_xml_string(ET.tostring(root,encoding='unicode'))
 if __name__=='__main__':
     m=build()
