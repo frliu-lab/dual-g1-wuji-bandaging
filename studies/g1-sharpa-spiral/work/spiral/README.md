@@ -1,6 +1,8 @@
 # Video retargeting · Single G1 with two Sharpa Wave hands
 
-**Latest experiment** — [Bare roll and flexible cloth](CLOTH.md) · [Robot-only preview](../../outputs/video_retarget/cloth/robot_preview.mp4) · [Results](../../outputs/video_retarget/cloth/results.json)
+**Latest experiment** — [Bare forearm, handovers, powered press and cut, release](COMPLETE.md) · [Robot-only preview](../../outputs/video_retarget/complete/robot_preview.mp4) · [Results](../../outputs/video_retarget/complete/results.json)
+
+**Flexible wrap** — [Bare roll and flexible cloth](CLOTH.md) · [Robot-only preview](../../outputs/video_retarget/cloth/robot_preview.mp4) · [Results](../../outputs/video_retarget/cloth/results.json)
 
 **Previous experiment** — [Tactile feedback and a freely moving dispenser](TACTILE.md) · [Robot-only comparison views](../../outputs/video_retarget/tactile/robot_preview.mp4)
 
