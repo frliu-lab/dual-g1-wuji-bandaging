@@ -38,7 +38,7 @@ cream=[.96,.956,.91]
 skin=[.70,.51,.423]
 def coord(phi):
     return .035-.031*(phi-phase[0])/(2*np.pi)
-def decor(scene,k,reel):
+def decor(scene,k,reel,background_only=False):
     # Studio backdrop
     box(scene,np.array([-1.,0,1.]),[10.,10.,.02],[.41,.53,.61],np.array([0.,1.,0.]),np.array([0.,0.,1.]))
     geom(scene,mj.mjtGeom.mjGEOM_ELLIPSOID,np.array([.012,0.,1.218]),[.046,.052,.056],[.058,.087,.118])
@@ -54,6 +54,7 @@ def decor(scene,k,reel):
         line(scene,start,joint,.012-.00055*i,skin)
         line(scene,joint,joint+.027*up+.018*axis,.011-.00055*i,skin)
     line(scene,wrist+.045*axis+.037*front,wrist+.09*axis+.058*front+.034*up,.016,skin)
+    if background_only:return
     # Pre-existing wraps and new coils. The free span is an internal tangent.
     theta=phase[k]
     R=.047

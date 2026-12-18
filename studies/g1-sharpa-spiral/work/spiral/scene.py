@@ -22,7 +22,7 @@ def quat(matrix):
     return values(np.roll(Rotation.from_matrix(matrix).as_quat(),1))
 def radial(theta):
     return np.cos(theta)*up+np.sin(theta)*front
-def build():
+def build(grips=False):
     root=ET.parse(g1/'g1_29dof.xml').getroot()
     for child in list(root):
         if child.tag not in ('asset','worldbody','compiler','contact'): root.remove(child)
@@ -68,6 +68,22 @@ def build():
     ET.SubElement(ribbon,'geom',name='span',contype='0',conaffinity='0',type='box',size=values([.049,length/2,.0008]),group='3')
     ET.SubElement(root,'visual')
     ET.SubElement(root.find('visual'),'global',offwidth='1600',offheight='1200')
+    if grips:
+        if grips=='pads':
+            for side in sides:
+                for finger in ('thumb','index','middle'):
+                    nm=side+'_'+finger
+                    body=world.find(".//geom[@name='"+nm+"_elastomer']/..")
+                    offset=[.02209171,.0005724,0] if finger=='thumb' else [.01826108,.00173798,0]
+                    ET.SubElement(body,'geom',pos=values(offset),type='sphere',size='.0095',name=nm+'_cap',mass='.0005',group='3')
+        reel.find('geom').set('size','.021 .021')
+        for sign in (-1,1):
+            ET.SubElement(reel,'geom',name='sleeve'+str(sign),type='cylinder',size='.027 .0205',pos=f'0 0 {sign*.042}',rgba='.15 .35 .41 1')
+            reel.find(f"geom[@name='core{sign}']").set("pos",f'0 0 {sign*.0626}')
+        ribbon.find('geom').set('size',values([.021,.068,.0008]))
+        ribbon.find('geom').set('contype','1')
+        ribbon.find('geom').set('conaffinity','1')
+        world.find("geom[@name='forearm']").set('size','.0474')
     return mj.MjModel.from_xml_string(ET.tostring(root,encoding='unicode'))
 if __name__=='__main__':
     m=build()
