@@ -1,0 +1,34 @@
+# Video retargeting · Single G1 with two Sharpa Wave hands
+
+[Robot-only preview](../../outputs/video_retarget/robot_preview.mp4) · [58-joint trajectory](../../outputs/video_retarget/G1_Sharpa.npz) · [Geometric checks](../../outputs/video_retarget/metrics.json)
+
+This small research study follows the spiral wrapping portion of [the reference demonstration](https://www.bilibili.com/video/BV1F94y1L7Mg/) from 01:15 to 01:23. The local comparison uses 200 matching frames at 25 fps. The public archive omits the source footage and the comparison that contains it. The 720p preview is compressed from the robot-only two-view render. The verification file covers the local 1080p versions.
+
+## Scope
+
+The coding assistant estimated the roll phase from visual inspection of the demonstration. The phase samples, hand assignment and exchange envelopes in `solve.py` are estimates. MediaPipe observations of the gloved hands were sparse. The selection heuristic retained 105 frames for the right hand and 62 for the left. Interpolated palm landmarks and index bend modulate the released hand reference. The fitting process uses geometric priors for the other digits and occluded motion. Neither a calibrated human skeleton nor ground-truth finger angles are available.
+
+One stationary G1 uses both 7-joint arms and both 22-joint hands. The mounting transform is an assumed 41.5 mm offset with mirrored orientation conventions. The fixed stance, forearm proxy, roll orbit and tangent band strip are prescribed. The layered gauze, proximal arm, patient hand and cosmetic visor are visual additions. A staged inverse kinematics solve followed by joint trajectory optimization uses tip proximity, opposition, limits, linearized separation, velocity and acceleration costs. The 200 Hz audit samples the spline at 1,593 instants between frames 0 and 199. It covers enabled MuJoCo pairs involving the upper limbs, including the rigid roll, straight band span and conservative arm proxy. It does not certify continuous collision avoidance, stability, no slip, tension or contact forces. No tactile data, hardware tracking, clinical application or dynamic grasp is claimed.
+
+The gap metric is the larger thumb/index pad distance to the roll on the better of the two hands. An exchange interval has both hands within 2 mm by this measure. The normal angle is the largest thumb/index closest-point normal angle among qualifying hands. These are geometric diagnostics. The video and joint file are unsuitable for directly commanding hardware.
+
+## Replaying the result
+
+Use Python 3.11 from the root of this study, the directory containing `work` and `outputs`. Local versions were numpy 2.3.5, scipy 1.17.1, mujoco 3.16.0, clarabel 0.11.1, Pillow 13.0.0 and imageio-ffmpeg 0.6.0. The video labels use Microsoft YaHei on Windows. Adjust the font path on other systems.
+
+1. Place [Holosoma](https://github.com/amazon-far/holosoma/tree/02e6ea8b9b0861cd688f02360b15b95b25e98eb0) under `work/holosoma` with the G1 model assets.
+2. Copy the two standard hand directories from [Sharpa wave_01](https://github.com/sharpa-robotics/sharpa-urdf-usd-xml/tree/8007f8aba499373bf6cae0e5c2d8fd10148cae36/wave_01) into `work/spiral`. Each of `left_sharpa_wave` and `right_sharpa_wave` must contain its XML and meshes.
+3. Run `python work/spiral/audit.py G1_Sharpa` to recheck the saved joint file. Run `python work/spiral/compare.py --detail` to render the two robot views. Neither step requires the reference video.
+4. To reproduce the local comparison supply the matching 1280 × 720 source excerpt at `outputs/video_retarget/forearm_spiral_75s_83s.mp4`. Run `python work/spiral/compare.py` and then `python work/spiral/verify.py` after rendering both videos.
+
+The archive includes the actual early IK warm start in `solution.npz`. Its grip envelopes predate the earlier lower exchange adjustment. `refine.py` replaces these envelopes. To repeat the optimization from that seed run the following scripts in order under `work/spiral`, each with Python. Save a copy of the published result before experimenting.
+
+1. `refine.py` optimizes each pose with a smoothing prior.
+2. `trajectory.py` couples all frames using sparse quadratic programs.
+3. `ribbon.py` activates the tangent span and expands the arm proxy.
+4. `polish.py` adds pinch opposition costs.
+5. `continuous.py` checks and adjusts intermediate poses.
+6. `finish.py` adds finer constraints around the exchanges and saves a candidate after discrete checks.
+
+For an independent fresh fit, add the [MediaPipe Hand Landmarker task file](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task) at `work/spiral/hand.task`, install MediaPipe and OpenCV, then run `track.py` and `solve.py` before the refinement steps. A fresh seed may yield a different local optimum. The joint file stores `q` in radians, `names` in column order, `time_s`, `phase` in radians, `reel` in metres, binary observation availability in `confidence`, the grip schedule and sampled diagnostics. Right precedes left.
+
