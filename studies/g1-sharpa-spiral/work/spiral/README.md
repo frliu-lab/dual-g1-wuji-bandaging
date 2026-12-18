@@ -1,6 +1,8 @@
 # Video retargeting · Single G1 with two Sharpa Wave hands
 
-**Latest experiment** | [Floating G1 and two tactile hands](WBC.md) | [Robot film](../../outputs/video_retarget/fullbody/robot_preview.mp4) | [Foot pressure and torques](../../outputs/video_retarget/fullbody/WBC_support.mp4) | [Trial results](../../outputs/video_retarget/fullbody/results.json)
+**Hand motion review** | [Finger motion, visible mesh checks and unresolved cloth intersections](HANDS.md) | [Robot comparison](../../outputs/video_retarget/dex/review_preview.mp4) | [Measured results](../../outputs/video_retarget/dex/summary.json)
+
+**Whole-body baseline** | [Floating G1 and two tactile hands](WBC.md) | [Robot film](../../outputs/video_retarget/fullbody/robot_preview.mp4) | [Foot pressure and torques](../../outputs/video_retarget/fullbody/WBC_support.mp4) | [Trial results](../../outputs/video_retarget/fullbody/results.json)
 
 **Finger dynamics with prescribed arm motion** | [Finger torque control and simulated touch](SERVO.md) | [Robot video](../../outputs/video_retarget/servo/robot_preview.mp4) | [Feedback comparison](../../outputs/video_retarget/servo/Grip_feedback.mp4) | [Full results](../../outputs/video_retarget/servo/results.json)
 
