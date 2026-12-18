@@ -1,6 +1,8 @@
 # Video retargeting · Single G1 with two Sharpa Wave hands
 
-**Latest experiment** — [Bare forearm, handovers, powered press and cut, release](COMPLETE.md) · [Robot-only preview](../../outputs/video_retarget/complete/robot_preview.mp4) · [Results](../../outputs/video_retarget/complete/results.json)
+**Latest experiment** | [Tabletop pickup, four exchanges, hand-held spring scissors and thumb finish](MANUAL.md) | [Robot-only preview](../../outputs/video_retarget/manual/robot_preview.mp4) | [Results](../../outputs/video_retarget/manual/results.json)
+
+**Powered cutter baseline** — [Bare forearm, handovers, powered press and cut, release](COMPLETE.md) · [Robot-only preview](../../outputs/video_retarget/complete/robot_preview.mp4) · [Results](../../outputs/video_retarget/complete/results.json)
 
 **Flexible wrap** — [Bare roll and flexible cloth](CLOTH.md) · [Robot-only preview](../../outputs/video_retarget/cloth/robot_preview.mp4) · [Results](../../outputs/video_retarget/cloth/results.json)
 
