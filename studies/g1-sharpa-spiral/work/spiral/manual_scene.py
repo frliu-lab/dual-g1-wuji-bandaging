@@ -22,7 +22,7 @@ def quat(matrix):
     return values(np.roll(Rotation.from_matrix(matrix).as_quat(),1))
 def radial(theta):
     return np.cos(theta)*up+np.sin(theta)*front
-def build(grips=False,web=False,tools=False):
+def build(grips=False,web=False,tools=False,refine=0):
     root=ET.parse(g1/'g1_29dof.xml').getroot()
     for child in list(root):
         if child.tag not in ('asset','worldbody','compiler','contact'): root.remove(child)
@@ -136,6 +136,20 @@ def build(grips=False,web=False,tools=False):
                 seam.set('name','bridge_back' if flip else 'bridge')
                 if flip:seam.set('face',values(np.array(faces)[:,::-1].flatten()))
                 assets.append(seam)
+    if refine:
+        assert web and tools
+        n=int(refine)
+        ny,nx=5*n+1,10*n+1
+        yy,xx=np.indices((ny,nx))
+        v=np.stack((yy*.0115/n,xx*.0118/n,np.zeros_like(xx)),axis=2)
+        uv=np.stack((xx/(10*n),yy*.0115/(n*.118)),axis=2)
+        a=(yy*nx+xx)[:-1,:-1].reshape(-1,1)
+        faces=(a+np.array([0,nx,1,1,nx,nx+1])).reshape(-1,3)
+        for name,ff in [('peel',faces),('peel_back',faces[:,::-1])]:
+            skin=ET.SubElement(assets,'skin',name=name,vertex=values(v.flatten()),material='cotton',
+                               face=values(ff.flatten()),texcoord=values(uv.flatten()),rgba='.965 .953 .906 1')
+            ET.SubElement(skin,'bone',body='world',bindpos='0 0 0',bindquat='1 0 0 0',
+                          vertid=values(range(ny*nx)),vertweight=values([1]*(ny*nx)))
     return mj.MjModel.from_xml_string(ET.tostring(root,encoding='unicode'))
 if __name__=='__main__':
     m=build()

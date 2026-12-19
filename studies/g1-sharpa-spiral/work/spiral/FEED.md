@@ -4,7 +4,7 @@ This folder contains research simulations of a single G1 with two Sharpa hands. 
 
 [中文复核与逐项结果](HANDOFF_CN.md)
 
-**The full wrap failed acceptance.** The hand and roll contact checks apply to the same two independent runs. Results under different contact settings are reported separately. No synchronized movie has been approved.
+**Earlier trials failed acceptance.** The subsequent [mesh4v1 study](NIP_CN.md) passed the paired simulation checks. The hand and roll contact checks apply to the same two independent runs. Results under different contact settings are reported separately. The earlier trials did not qualify for a synchronized movie.
 
 ## Test protocol
 

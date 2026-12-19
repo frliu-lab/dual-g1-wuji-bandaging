@@ -4,7 +4,9 @@ from studio import camera,decor,geom,box,line,blue,cream,opt
 import bare,hashlib
 from manual_audit import settools
 from manual_scene import build
-m=bare.m=build('bare',web=True,tools=True)
+import os
+refinement=int(os.environ.get('NIP_VIEW_SUBDIVISIONS','0'))
+m=bare.m=build('bare',web=True,tools=True,refine=refinement)
 d=bare.d=mj.MjData(m)
 m.stat.extent=1.8
 m.vis.headlight.ambient[:]=.46
@@ -26,17 +28,37 @@ def draw_web(s,z,j):
     opened=int(z['logkey'][j,2])
     cut=opened>0
     allx=z['web'][k,:rows+1].astype(float)
+    if refinement:
+        from nip_surface import patch
+        assert refinement==int(z['refine'])
+        first,x=patch(z,k)
+        n=unit(np.cross(np.gradient(x,axis=0),np.gradient(x,axis=1)))
+        for side,sign in ((6,1),(7,-1)):
+            s.skinfacenum[side]=2*(x.shape[0]-1)*(x.shape[1]-1)
+            adr=int(s.skinvertadr[side])
+            end=adr+x.size//3
+            s.skinvert.reshape(-1,3)[adr:end]=x.reshape(-1,3)
+            s.skinnormal.reshape(-1,3)[adr:end]=sign*n.reshape(-1,3)
+        jj=(9.79*refinement)
+        ri=int(jj)
+        band=x[:,ri]*(1.-(jj-ri))+x[:,ri+1]*(jj-ri)
+        for i in range(len(x)-1):
+            line(s,band[i],band[i+1],.00095,blue)
+            for c in (0,-1):line(s,x[i,c],x[i+1,c],.00034,[.74,.74,.70])
+        if first==0:
+            for i in range(x.shape[1]-1):line(s,x[0,i],x[0,i+1],.00055,[.16,.52,.48])
+        allx=allx[:first+1]
     for index,x in enumerate([allx[:56],allx[56:]] if cut else [allx,allx[:0]]):
         end=len(x)-1
         s.skinfacenum[index+2]=s.skinfacenum[index]=max(0,end*20)
         if end<1:continue
         n=unit(np.cross(np.gradient(x,axis=0),np.gradient(x,axis=1)))
-        v=s.skinvert.reshape(6,120,11,3)[index]
-        ns=s.skinnormal.reshape(6,120,11,3)[index]
+        v=s.skinvert.reshape(-1)[:6*120*11*3].reshape(6,120,11,3)[index]
+        ns=s.skinnormal.reshape(-1)[:6*120*11*3].reshape(6,120,11,3)[index]
         v[:end+1]=x;v[end+1:]=x[-1]
         ns[:end+1]=n;ns[end+1:]=n[-1]
-        s.skinvert.reshape(6,120,11,3)[index+2]=v
-        s.skinnormal.reshape(6,120,11,3)[index+2]=-ns
+        s.skinvert.reshape(-1)[:6*120*11*3].reshape(6,120,11,3)[index+2]=v
+        s.skinnormal.reshape(-1)[:6*120*11*3].reshape(6,120,11,3)[index+2]=-ns
         for i in range(end):
             p=.79*x[i,-1]+.21*x[i,-2]
             e=.79*x[i+1,-1]+.21*x[i+1,-2]
@@ -46,7 +68,7 @@ def draw_web(s,z,j):
             if not index:
                 line(s,x[0,i],x[0,i+1],.00055,[.16,.52,.48])
                 if cut and i+1<opened:line(s,x[-1,i],x[-1,i+1],.00056,[.17,.46,.58])
-        if not cut and rows>=56:
+        if not cut and len(x)>=57:
             for i in range(0,10,2):line(s,.5*(x[55,i]+x[56,i]),.5*(x[55,i+1]+x[56,i+1]),.0005,[.35,.45,.5])
     # Only the uncut columns bridge the two pieces during progressive separation.
     s.skinfacenum[4]=s.skinfacenum[5]=0
@@ -57,8 +79,8 @@ def draw_web(s,z,j):
             normals=unit(np.cross(np.gradient(x,axis=0),np.gradient(x,axis=1)))
             for h,sign in [(4,1),(5,-1)]:
                 s.skinfacenum[h]=2*(10-opened)
-                v=s.skinvert.reshape(6,120,11,3)[h]
-                ns=s.skinnormal.reshape(6,120,11,3)[h]
+                v=s.skinvert.reshape(-1)[:6*120*11*3].reshape(6,120,11,3)[h]
+                ns=s.skinnormal.reshape(-1)[:6*120*11*3].reshape(6,120,11,3)[h]
                 v[:2,:x.shape[1]]=x
                 ns[:2,:x.shape[1]]=sign*normals
         if opened<9:line(s,.79*band[0,-1]+.21*band[0,-2],.79*band[1,-1]+.21*band[1,-2],.00095,blue)

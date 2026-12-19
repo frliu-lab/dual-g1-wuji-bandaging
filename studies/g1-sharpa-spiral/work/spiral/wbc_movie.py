@@ -1,9 +1,14 @@
 import sys
-if '--feed' in sys.argv:
+if '--nip' in sys.argv:
+    import os
+    from nip_release import load_pair
+    verified=load_pair(sys.argv[sys.argv.index('--nip')+1])
+    os.environ['NIP_VIEW_SUBDIVISIONS']=str(int(verified[2]['refine']))
+elif '--feed' in sys.argv:
     from feed_release import load_pair
     verified=load_pair(sys.argv[sys.argv.index('--feed')+1])
 from wbc_view import *
-if '--feed' in sys.argv:
+if '--feed' in sys.argv or '--nip' in sys.argv:
     work,stats,z=verified
 else:
     stats=json.loads((work/'results.json').read_text())

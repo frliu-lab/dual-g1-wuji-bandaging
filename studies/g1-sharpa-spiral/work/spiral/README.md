@@ -1,6 +1,8 @@
 # Video retargeting · Single G1 with two Sharpa Wave hands
 
-**Sharpa handoff study · full acceptance pending** | [中文复核](HANDOFF_CN.md) | [Finger clearance and roll contact](FEED.md) | [Paired trial](../../outputs/video_retarget/feed/land2_record.json) | [Contact comparison](../../outputs/video_retarget/feed/contact_comparison.json)
+**Single G1 · two Sharpa hands · paired simulation passed** | [32 s robot video](../../outputs/video_retarget/feed/mesh4v1_verified/G1_Sharpa_spiral.mp4) | [中文结果与复核步骤](NIP_CN.md) | [Paired evidence](../../outputs/video_retarget/feed/mesh4v1_record.json)
+
+**Earlier Sharpa handoff trials** | [中文复核](HANDOFF_CN.md) | [Finger clearance and roll contact](FEED.md) | [Paired trial](../../outputs/video_retarget/feed/land2_record.json) | [Contact comparison](../../outputs/video_retarget/feed/contact_comparison.json)
 
 **Hand motion review** | [Finger motion, visible mesh checks and unresolved cloth intersections](HANDS.md) | [Robot comparison](../../outputs/video_retarget/dex/review_preview.mp4) | [Measured results](../../outputs/video_retarget/dex/summary.json)
 

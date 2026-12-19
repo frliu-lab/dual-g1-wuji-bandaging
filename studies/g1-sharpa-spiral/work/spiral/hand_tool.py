@@ -145,7 +145,7 @@ def cells(rows, opened):
     return F, ids
 
 
-def fabric(m, d, web, rows, opened, side, grid, include_caps):
+def fabric(m, d, web, rows, opened, side, grid, include_caps, surface=None):
     if rows < 1:
         return
     if rows >= len(web) or web.shape[1:] != (11, 3) or grid < 1 or not 0 <= opened <= 11:
@@ -156,6 +156,8 @@ def fabric(m, d, web, rows, opened, side, grid, include_caps):
     if not np.isfinite(V).all():
         raise ValueError("Nonfinite cloth vertex")
     F, ids = cells(int(rows), int(opened))
+    if surface is not None:
+        V,F,ids = surface
     xyz = V[F]
     tri_min, tri_max = xyz.min(1), xyz.max(1)
     for i in gids:
@@ -192,7 +194,7 @@ def fabric(m, d, web, rows, opened, side, grid, include_caps):
             yield i, float(val), cell//20, (cell%20)//2, point, normal
 
 
-def closest(m, d, web, rows, opened, side='right', grid=4):
+def closest(m, d, web, rows, opened, side='right', grid=4, surface=None):
     """Deepest visual mesh witness per hand link, within 2 mm, in SI.
 
     The normal points along the direction that increases clearance when
@@ -200,7 +202,7 @@ def closest(m, d, web, rows, opened, side='right', grid=4):
     fixed for this linearization. The elastic cap contacts are excluded
     here and assessed separately in the offline audit.
     """
-    for i, gap, row, col, point, normal in fabric(m,d,web,rows,opened,side,grid,False):
+    for i, gap, row, col, point, normal in fabric(m,d,web,rows,opened,side,grid,False,surface):
         yield m.geom(i).name, int(m.geom_bodyid[i]), 'cloth', point, normal, gap
 
 
@@ -246,7 +248,11 @@ def audit(z,hz=25,start=0.,end=32.,grid=10,rim='conformal',cloth=True,tools=True
             counts['fabric']+=1
             k=j//5
             for side in ('right','left'):
-                for i,gap,row,col,_,_ in fabric(m,d,z['web'][k],z['rows'][k],z['logkey'][j,2],side,grid,True):
+                mesh=None
+                if 'refine' in z and z['refine']:
+                    from nip_surface import material_mesh
+                    mesh=material_mesh(z,k)
+                for i,gap,row,col,_,_ in fabric(m,d,z['web'][k],z['rows'][k],z['logkey'][j,2],side,grid,True,mesh):
                     descr=stage(t)+'/'+m.geom(i).name
                     if gap*1000<cloth_results.get(descr,{}).get('gap_mm',2.):
                         cloth_results[descr]=dict(gap_mm=gap*1000,elapsed_s=t,row=row,col=col,from_roll=int(z['rows'][k])-row)
