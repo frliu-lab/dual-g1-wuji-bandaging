@@ -43,11 +43,12 @@ def prepare(nom,t,dt,kinematics,ctrl):
     if ctrl.local_thumb:
         windows=(ctrl.palm_bias*(pulse(5.89,6.29,7.73,7.97)+pulse(10.10,10.37,11.99,12.26))
              +ctrl.first_open*pulse(6.44,6.60,6.78,7.03)
-             +ctrl.third_open*pulse(10.19,10.41,10.88,11.17)
+             +ctrl.third_open*pulse(10.19,10.41,10.88-ctrl.thumb_return,11.17-ctrl.thumb_return)
              +ctrl.last_bias*(pulse(12.91,13.25,14.04,14.46)+pulse(21.,21.4,24.05,24.24)
                                +pulse(26.45,26.73,27.45,27.74))
              +ctrl.lift_bias*(pulse(2.64,3.,4.14,4.48)+pulse(5.25,5.53,5.71,5.96)))
         windows-=ctrl.thumb_dip*pulse(10.455,10.57,10.641,10.8)
+        windows+=ctrl.free_spread*(pulse(6.70,6.96,7.52,7.69)+pulse(10.72,10.98,11.50,11.68))
         reserve(points,clock,kinematics,-windows,arm_weight=ctrl.bias_weight or .17)
     else:
         reserve(points,clock,kinematics,turn,arm_weight=ctrl.bias_weight or .75)

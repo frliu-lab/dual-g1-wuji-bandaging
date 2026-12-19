@@ -13,6 +13,10 @@ class TransferSupport:
     relative changes in force. follow_mp, follow_back, middle_follow and
     ring_clear are in degrees. moment_first and moment_next scale pad offsets
     in mm, not externally applied torques.
+    catch_in and donor_axis translate just the left index along the spool
+    axis (mm). roll_on and roll_off act along the pad normal (mm). The
+    post-grip MCP adjustments, free_spread and third_flex are in degrees.
+    late_share is added normal load in N. Blend durations use seconds.
     The legacy control path has exactly zero increments when these options are omitted.
     """
     original=('anticipate','preload','counter','recover','donor','shift_mm',
@@ -31,13 +35,20 @@ class TransferSupport:
            'release_shear','soft_arrival','local_thumb','lift_bias','last_bias','release_arc',
            'release_index','first_end','middle_clearance','thumb_dip','touch_right',
            'wrap_hold','wrap_arc','wrap_shift','pull_mm','extra_pinch','reach_ms',
-           'place_rise','place_trim')
+           'place_rise','place_trim','free_spread','third_lag','third_span','roll_off',
+           'roll_on','advance_pip','third_flex','third_fade','third_start',
+           'catch_in','donor_axis','land_span','land_end','clear_mp','late_share',
+           'thumb_return','post_reach')
 
     def __init__(self,params):
         self.opts={k:float(params.pop(k,0.)) for k in self.names}
         if not np.isfinite(list(self.opts.values())).all() or self.opts['extend_trim']<0.:
             raise ValueError('Invalid transfer support parameters')
         self.__dict__.update(self.opts)
+        if (not 0. <= self.thumb_return <= .45 or self.third_span <= -.086
+            or self.advance_pip < 0. or self.land_span < 0.
+            or (self.tip_rise or .113)+self.third_fade<=0.):
+            raise ValueError('invalid left finger blend timing')
         self.arc=self.arc_m=0.
         self.thumb_open=self.index_open=self.right_arc=self.last_arc=0.
         self.effort=0.
@@ -47,6 +58,7 @@ class TransferSupport:
         self.seat=0.
         self.pivot=self.ring=0.
         self.index_axis=0.
+        self.left_axis=0.
         self.shear_relief=self.soft_touch=self.exit_arc=self.exit_index=self.open_pip=self.cushion=self.stretch_guide=0.
 
     def ramp(self,t):
@@ -62,8 +74,10 @@ class TransferSupport:
         # This redistributes pad motion only. Friction and stiffness are fixed.
         self.shear_relief=self.release_shear*smooth((t+1.92)/.106)*smooth((-1.64-t)/.131)
         self.exit_arc=.001*self.release_arc*smooth((t-4.883)/.101)*smooth((5.092-t)/.083)*smooth(stable[0]/.08)
-        self.open_pip=self.middle_clearance*smooth((t-4.901)/.088)*smooth((5.105-t)/.090)*smooth(stable[0]/.08)
+        self.open_pip=self.middle_clearance*smooth((t-4.901+self.advance_pip)/(.088+self.advance_pip))*smooth((5.105+self.advance_pip-t)/(.090+self.advance_pip))*smooth(stable[0]/.08)
         self.exit_index=self.release_index*smooth((t-4.752)/.115)*smooth((5.24-t)/.11)*smooth(stable[0]/.08)
+        self.exit_index+=self.clear_mp*smooth((t-4.826)/.070)*smooth((5.119-t)/.17)*smooth(stable[0]/.08)
+        self.exit_index+=self.post_reach*smooth((t-4.962)/.105)*smooth((5.272-t)/.122)*smooth(stable[0]/.08)
         self.cushion=self.touch_right*.001*smooth((t-4.341)/.054)*smooth((4.486-t)/.068)
         self.soft_touch=self.soft_arrival*.001*smooth((t-6.305)/.035)*smooth((6.402-t)/.044)
         leave=smooth((u-.755-self.start_lift)/.086)*smooth((1.06-u)/.115)
@@ -71,6 +85,8 @@ class TransferSupport:
         self.thumb_open=.001*self.thumb_float*smooth((t-3.78)/.24)*smooth((4.34-t)/.19)
         flare=self.flare_left*smooth((u-.819)/.069)*smooth((1.105-u)/.167)
         extra=self.return_lift if t>4. else 0.
+        if t>4.:
+            leave=smooth((u-.755-self.start_lift+self.third_lag)/(.086+self.third_span))*smooth((1.06-u)/.115)
         self.middle=self.middle_extend*smooth((t-.894)/.094)*smooth((1.168-t)/.135)*smooth(stable[0]/.08)
         # The free end of the reel follows the retreating index if the receiving
         # tripod cannot oppose its tilt. Offset right pad targets along the axis
@@ -94,6 +110,8 @@ class TransferSupport:
         self.pivot=.001*mm*smooth((u-.78-lag+.5*(rise-.102))/rise)*taper*ready
         self.index_axis=.001*self.catch_axis*smooth((t-4.85)/.145)*smooth((5.38-t)/.28)*ready
         self.index_axis+=.001*self.first_axis*smooth((t-.81)/.145)*smooth(((self.first_end or 1.68)-t)/(.24 if self.first_end else .45))*ready
+        self.left_axis=.001*(-self.catch_in*smooth((t-2.04)/.13)*smooth(((self.land_end or 2.335)-t)/(self.land_span or .125))
+                    + self.donor_axis*smooth((t-4.748)/.092)*smooth((4.996-t)/.130)*ready)
         # Neighbouring fingers clear the shifted rim with small MCP rotations.
         self.middle+=(self.follow_mp if t<4 else self.follow_back)*peel
         self.ring=self.ring_clear*smooth((t-4.77)/.08)*smooth((5.04-t)/.13)
@@ -106,10 +124,16 @@ class TransferSupport:
         rise=self.tip_rise or .113
         fall=self.tip_fall or .197
         begin=.783+self.tip_lag
+        if t>4.:
+            rise+=self.third_fade
+            begin+=self.third_start
         end=begin+rise+.063+fall
-        self.extension=self.tip_extend*smooth((u-begin)/rise)*smooth((end-u)/fall)*smooth(stable[0]/.08)
+        self.extension=(self.tip_extend+(self.third_flex if t>4. else 0.))*smooth((u-begin)/rise)*smooth((end-u)/fall)*smooth(stable[0]/.08)
         self.index_open=.001*(((self.lift_left+extra)*leave+flare)*smooth(stable[0]/.08)+
                                 (self.float_near if t<4. else self.float_far)*approach)
+        # Ease into the second catch and unload after the right grip is established.
+        self.index_open+=.001*(self.roll_on*smooth((t-2.13)/.115)*smooth((2.36-t)/.075)
+                               +self.roll_off*smooth((t-4.65)/.113)*smooth((4.99-t)/.13)*ready)
         self.right_arc=.001*(self.arc_right*smooth((t-.83)/.20)*smooth((1.62-t)/.5)
                              +self.arc_middle*smooth((t-1.97)/.40)*smooth((2.73-t)/.34))
         self.last_arc=.001*self.last_pull*smooth((t-6.51)/.30)*smooth((7.4-t)/.47)
@@ -153,6 +177,7 @@ class TransferSupport:
         coupled=smooth((t-6.365)/.110)*smooth((6.705-t)/.170)
         self.stretch_guide=.001*self.pull_mm*coupled
         goal[2]+=self.extra_pinch*coupled
+        goal[4]+=self.late_share*smooth((t-6.34)/.075)*smooth((6.62-t)/.115)*smooth(stable[0]/.08)
         if not 1.55<t<7.96:return
         # Before the last hand-back the reel accelerates as the path turns.
         # Add a temporary right-hand preload and a small tangential pad arc.
@@ -240,6 +265,7 @@ class TransferSupport:
             correction[3:]+=np.cross(np.array([self.level,0.,0.]),arm)
         if self.set_open:correction[3]+=self.set_open*normal[3]
         if self.index_open:correction[4]+=self.index_open*normal[4]
+        if self.left_axis:correction[4]+=self.left_axis*A
         if self.right_arc:correction[:3]-=self.right_arc*np.cross(A,normal[:3])
         if self.arc_m or self.last_arc:correction[3:]-=(self.arc_m+self.last_arc)*np.cross(A,normal[3:])
         if self.shift:correction[1]+=self.shift*A

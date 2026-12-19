@@ -24,10 +24,20 @@ def trial(args):
             prior_screen(name,float(z['dt']),z['min_pinch'],z['max_loaded_axial_mm'],z['max_load'],z['bad_pairs'],z['force_stats'],z['slip_log'],z['release_trace'],z)
         except Rejected:pass
         r=measure(name,z)
+        from glide_evidence import unload
+        from feather_drag import drag
+        r['release']=unload(z['release_trace'],float(z['dt']))[1]['contact_motion_mm']
+        r['weak']=drag(z)['events'][2]['path_mm']
+        r['slip3']=float(z['slip_log'][(z['force_stats'][:,0]>=9.798)&(z['force_stats'][:,0]<10.676),0,4].sum())
         from handoff_evidence import chain
+        r['donor']=chain(z['q'][4800:5401,29:58])['fingers_500']['rms']
         from scipy.signal import butter,sosfiltfilt
+        from winding_check import grip
+        r['overlaps']=[e['strong_overlap_ms'] for e in grip(z)]
+        r['fourth']=np.round(z['fn'][5980:6120:10],3).tolist()
         r['chain']=chain(z['q'][4800:5401,:29])
         r['filtered']=chain(sosfiltfilt(butter(4,10,fs=500,output='sos'),z['q'][:,:29],axis=0)[4800:5401])
+        r['left_filtered']=chain(sosfiltfilt(butter(4,10,fs=500,output='sos'),z['q'][:,29:58],axis=0)[4800:5401])['fingers_500']['rms']
         r['max_third']=float((abs(z['h'][4700:5900,1]*1000+29.)*(z['fn'][4700:5900,1]>.5)).max())
         r['thumb']=float(np.rad2deg(z['q'][5150:5400,37].max()))
         r['paid']=float(z['unwound'][6055])

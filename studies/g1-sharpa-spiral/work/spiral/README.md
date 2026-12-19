@@ -1,5 +1,7 @@
 # Video retargeting · Single G1 with two Sharpa Wave hands
 
+**Sharpa · 第三次交接与左食指滑移** | [交接与拇指慢放](../../outputs/video_retarget/feed/floatin4_verified/Grip.mp4) | [32 秒完整仿真](../../outputs/video_retarget/feed/floatin4_verified/G1_Sharpa_spiral.mp4) | [触觉卸力与交接验证](SHIFT_CN.md) | [双步长对照](../../outputs/video_retarget/feed/floatin4_shift.json)
+
 **Sharpa · 左拇指间距与手部振动** | [交接与拇指特写](../../outputs/video_retarget/feed/restpad0_verified/Grip.mp4) | [32 秒完整仿真](../../outputs/video_retarget/feed/restpad0_verified/G1_Sharpa_spiral.mp4) | [全程间距、滑移与加加速度](RESERVE_CN.md) | [双步长验收](../../outputs/video_retarget/feed/restpad0_reserve.json)
 
 **Sharpa · 第三次交接的右腕与指掌间隙** | [接卷与松手慢放](../../outputs/video_retarget/feed/reliefline3_verified/Grip.mp4) | [32 秒完整仿真](../../outputs/video_retarget/feed/reliefline3_verified/G1_Sharpa_spiral.mp4) | [腕指平顺性与指掌网格](SETTLE_CN.md) | [双步长验收](../../outputs/video_retarget/feed/reliefline3_settle.json)
