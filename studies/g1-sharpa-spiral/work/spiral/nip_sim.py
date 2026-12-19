@@ -156,6 +156,8 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             v=np.load(work/(delta+suffix))
             nom+=CubicSpline(v['t'],v['dq'],bc_type='clamped')(np.clip(times+pre,0.,32.))
     if not do_press:nom[times>=19.24,:29]=nom[np.searchsorted(times,19.24)-1,:29]
+    from winding_support import TransferSupport
+    support_loop=TransferSupport(params)
     drive=Drive(dt,nom,**params)
     skip=round(.04/dt)
     ik=ikpath(nom[warm::skip])
@@ -273,7 +275,7 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
                 if strict and feedback and time_s<7.96 and grip[hand]>.75 and des[hand]<=.75 and stable[other]<.08:
                     raise RuntimeError(f'Abort transfer at {time_s:.4f}, receiver not loaded for 80 ms')
             grip=des
-            goal=np.repeat(grip,3)*load*(1+boost*np.clip((time_s-5.75)/.24,0,1)*np.clip((6.41-time_s)/.18,0,1)+finish*np.clip((time_s-6.79)/.20,0.,1.)*np.clip((7.95-time_s)/.26,0.,1.))
+            goal=np.repeat(grip,3)*load*(1+boost*np.clip((time_s-5.75)/.24,0,1)*np.clip((6.41-time_s)/.18,0,1)+finish*support_loop.ramp(time_s)*np.clip((7.95-time_s)/.26,0.,1.))
             # Transfer the squeeze gradually. Keep both tripods engaged.
             demand=float(grip.sum())
             phase_mix=smooth5((time_s+.8)/.5)*smooth5((8.3-time_s)/.45)
@@ -281,6 +283,7 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             target_share=1.-phase_mix*(relax+share*max(0.,demand-1.)+relief)
             scl+=.002/(.002+.018)*(max(.54,target_share)-scl)
             goal*=scl
+            support_loop.load(time_s,t_mem,goal,stable)
             if catch or trim_force:
                 # Preserve axial traction when one hand releases and the
                 # uncoiling web exerts an off-centre load on the other.
@@ -314,10 +317,12 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             if 2.24<time_s<2.81:
                 more=feed*np.clip((time_s-2.24)/.13,0,1)*np.clip((2.81-time_s)/.21,0,1)
                 cmd[5]+=more;cmd[4]-=more*.45
-            if 6.24<time_s<6.90:
-                more=receive*smooth5((time_s-6.24)/.115)*smooth5((6.90-time_s)/.20)
+            if 6.24<time_s<6.90+support_loop.extend_trim:
+                more=receive*smooth5((time_s-6.24)/.115)*smooth5((6.90+support_loop.extend_trim-time_s)/(.20+support_loop.extend_trim))
                 cmd[5]+=more;cmd[4]-=more*.45
             correction=-cmd[:,None]*normal
+            if time_s>5.1:
+                support_loop.guide(correction,A,normal)
             if landing:
                 # Lead the final position by the measured settling error.
                 # All three pad targets translate together. Neither the
@@ -576,6 +581,7 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
              min_pinch=minhold,weak_at=weak_at,max_load=peak_load,tension_low=min_tension,tension_high=max_tension)
     if fouls:print(len(fouls),'worst',max(fouls),'first',fouls[0],'last',fouls[-1])
     z.update(finish=finish,soft_k=soft_k,twist=twist,tab=tab,hem=hem,extra=extra,probe=probe,bend=bend,inertia=inertia,adhesion=adhesion,web=np.array(sheets),bonds=np.array(bonds),rows=np.array(rows),seam=seam,diag=np.array(diag))
+    z.update(support_loop.export())
     if save:np.savez_compressed(work/(save+'.npz'),**z)
     return z
 def review(z):

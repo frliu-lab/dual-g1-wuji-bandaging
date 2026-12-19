@@ -50,6 +50,8 @@ def validate(key,task=True,hands=True,visual=True):
     if task:
         report=metrics(z)
         cfg={p:z[p].item() for p in inspect.signature(simulate).parameters if p in z and z[p].ndim==0}
+        from winding_support import TransferSupport
+        cfg.update({k:z[k].item() for k in TransferSupport.names if k in z})
         fs=z['force_stats']
         assert np.all(np.isfinite(fs)) and len(fs)==round(7.96/z['dt'])
         report.update(config=cfg,sha256=signature,
