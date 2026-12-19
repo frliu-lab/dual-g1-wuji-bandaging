@@ -1,0 +1,4447 @@
+{
+  "key": "calm1Half",
+  "sha256": "f61d3b8a6151e05fad9073ff6f6a91bdda084866e3e63555d06c107f9101624c",
+  "dt_s": 0.00025,
+  "log_hz": 500,
+  "visible_hz": 25,
+  "simultaneous_load_s": [
+    [
+      6.134,
+      6.428
+    ],
+    [
+      7.938,
+      8.192
+    ],
+    [
+      10.052,
+      10.43
+    ],
+    [
+      11.964,
+      12.25
+    ]
+  ],
+  "notes": [
+    "Diagnostics only. No change to commands, logs or video. No human reference score.",
+    "Fixed phase windows in elapsed seconds. Transfer detail spans six roll pads above 0.8 N plus 250 ms each side.",
+    "Raw and filtered differences use actual finger angles with midpoint timestamps. RMS and p99 pool time and joints.",
+    "Filtered copy uses fourth-order Butterworth at 10 Hz forward and backward. Visible samples use unfiltered angles every 40 ms.",
+    "Quiet requires all 22 joint speeds below 1 deg/s. Bursts use max absolute speed, 10 deg/s prominence, 200 ms separation.",
+    "Curl uses mean MCP flexion, PIP and DIP velocity above 5 deg/s in magnitude per non-thumb finger. Same-direction fractions condition on any active curl.",
+    "A reversal requires active opposite curl rates on consecutive frames. Ring-pinky cosine uses signed curl rates whenever either is active.",
+    "Jumps are maximum consecutive displacements. Pad centers are reconstructed from full body positions by forward kinematics.",
+    "Midpoint error is absolute deviation of a sample from the average of its two neighbors. Constant velocity gives zero."
+  ],
+  "phases": {
+    "all": {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "right": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.24640036823408953,
+            "p99": 1.0272879128107464,
+            "max": 2.1916991178654586,
+            "t_s": 26.559,
+            "at": "right_thumb_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 1.7844032717932143,
+            "p99": 7.78683945734826,
+            "max": 36.651326388470466,
+            "t_s": 17.12,
+            "at": "right_thumb_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 110.32323424753261,
+            "p99": 393.8879032714882,
+            "max": 8461.840885036487,
+            "t_s": 17.115,
+            "at": "right_middle_PIP"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.24630475116927672,
+            "p99": 1.0266468107469298,
+            "max": 2.2218938954278733,
+            "t_s": 26.545,
+            "at": "right_thumb_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 1.695860788647885,
+            "p99": 7.461245807772162,
+            "max": 24.623534038106797,
+            "t_s": 17.636,
+            "at": "right_thumb_IP"
+          },
+          "jerk_rad_s3": {
+            "rms": 28.98841519881488,
+            "p99": 129.90973787298256,
+            "max": 744.231460486633,
+            "t_s": 17.095,
+            "at": "right_thumb_MCP_FE"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.24561076414561273,
+            "p99": 1.0217778570913125,
+            "max": 2.1665845770039773,
+            "t_s": 26.54,
+            "at": "right_thumb_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 1.6581398879039944,
+            "p99": 7.188035377630645,
+            "max": 23.63384669070333,
+            "t_s": 17.64,
+            "at": "right_thumb_IP"
+          },
+          "jerk_rad_s3": {
+            "rms": 26.192781129620517,
+            "p99": 115.83401452987228,
+            "max": 643.4729530329988,
+            "t_s": 17.1,
+            "at": "right_thumb_MCP_FE"
+          }
+        },
+        "rhythm": {
+          "frames": 800,
+          "quiet_s": 0.72,
+          "longest_quiet_s": 0.32,
+          "speed_bursts_s": [
+            5.1,
+            5.94,
+            6.74,
+            7.66,
+            8.02,
+            8.34,
+            8.7,
+            9.58,
+            9.98,
+            11.78,
+            12.38,
+            12.82,
+            14.42,
+            14.7,
+            15.3,
+            16.14,
+            16.54,
+            16.98,
+            17.18,
+            17.46,
+            17.78,
+            18.7,
+            19.74,
+            20.5,
+            21.3,
+            22.3,
+            22.94,
+            23.26,
+            23.58,
+            24.26,
+            24.46,
+            25.78,
+            26.54,
+            27.62,
+            28.34,
+            29.54
+          ],
+          "active_curl_s": 24.2,
+          "two_or_more_active_s": 16.92,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 2
+          },
+          "active_ring_pinky_cosine": 0.843434949745098,
+          "four_closing_s": 2.24,
+          "four_opening_s": 1.84,
+          "opposing_curl_s": 4.52,
+          "four_same_direction_active_fraction": 0.16859504132231404
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.2511502188324727,
+            "t_s": 26.559,
+            "at": "right_thumb_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.004199932631231639,
+            "t_s": 17.12,
+            "at": "right_thumb_MCP_FE"
+          },
+          "pad_world_mm": {
+            "max": 1.2267837751014667,
+            "t_s": 9.545,
+            "at": "thumb"
+          },
+          "pad_palm_mm": {
+            "max": 0.3962533945122054,
+            "t_s": 26.537,
+            "at": "thumb"
+          },
+          "palm_world_mm": {
+            "max": 0.8955565751281991,
+            "t_s": 9.523
+          },
+          "palm_rotation_deg": {
+            "max": 0.5214157786267518,
+            "t_s": 26.479
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 4.9654460888185845,
+            "t_s": 26.54,
+            "at": "right_thumb_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 1.0832957352292227,
+            "t_s": 17.64,
+            "at": "right_thumb_IP"
+          },
+          "pad_world_mm": {
+            "max": 24.482210768539314,
+            "t_s": 9.54,
+            "at": "thumb"
+          },
+          "pad_palm_mm": {
+            "max": 7.782129816861132,
+            "t_s": 26.54,
+            "at": "thumb"
+          },
+          "palm_world_mm": {
+            "max": 17.842742163118643,
+            "t_s": 9.54
+          },
+          "palm_rotation_deg": {
+            "max": 10.208592663582497,
+            "t_s": 26.46
+          }
+        }
+      },
+      "left": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.3001299044739999,
+            "p99": 1.4498305046994835,
+            "max": 3.58293696203299,
+            "t_s": 10.469,
+            "at": "left_index_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 2.151226908151686,
+            "p99": 9.187327025446452,
+            "max": 120.28286454091042,
+            "t_s": 0.004,
+            "at": "left_pinky_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 114.35635841335414,
+            "p99": 395.6805165343525,
+            "max": 8086.705325732746,
+            "t_s": 3.801,
+            "at": "left_index_DIP"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.2998898085491406,
+            "p99": 1.448855840007533,
+            "max": 3.45777995217017,
+            "t_s": 10.475,
+            "at": "left_index_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 1.9041744107661696,
+            "p99": 8.697190068502305,
+            "max": 38.90898254749197,
+            "t_s": 10.438,
+            "at": "left_index_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 42.97710024666875,
+            "p99": 153.07442260241453,
+            "max": 1498.1563458693613,
+            "t_s": 10.471,
+            "at": "left_index_PIP"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.2992684752861481,
+            "p99": 1.4587564315375197,
+            "max": 3.3328040056923776,
+            "t_s": 10.46,
+            "at": "left_index_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 1.8587377770368276,
+            "p99": 8.313998694015686,
+            "max": 38.006081320720796,
+            "t_s": 10.44,
+            "at": "left_index_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 37.9565689933697,
+            "p99": 131.1874508508373,
+            "max": 1222.477793946181,
+            "t_s": 23.5,
+            "at": "left_index_DIP"
+          }
+        },
+        "rhythm": {
+          "frames": 800,
+          "quiet_s": 1.6,
+          "longest_quiet_s": 0.52,
+          "speed_bursts_s": [
+            0.26,
+            0.54,
+            1.1,
+            2.1,
+            2.54,
+            6.06,
+            6.3,
+            6.9,
+            7.5,
+            8.9,
+            9.5,
+            10.02,
+            10.26,
+            10.46,
+            10.86,
+            11.62,
+            12.5,
+            12.82,
+            20.98,
+            22.74,
+            23.5,
+            24.46,
+            25.34,
+            26.3
+          ],
+          "active_curl_s": 13.04,
+          "two_or_more_active_s": 10.12,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 1,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": 0.1977531287484236,
+          "four_closing_s": 0.68,
+          "four_opening_s": 0.68,
+          "opposing_curl_s": 6.24,
+          "four_same_direction_active_fraction": 0.10429447852760736
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.4105743323718304,
+            "t_s": 10.469,
+            "at": "left_index_PIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.013783400971875902,
+            "t_s": 0.004,
+            "at": "left_pinky_MCP_FE"
+          },
+          "pad_world_mm": {
+            "max": 1.3984046765597633,
+            "t_s": 11.075,
+            "at": "middle"
+          },
+          "pad_palm_mm": {
+            "max": 0.47738576261261456,
+            "t_s": 10.475,
+            "at": "middle"
+          },
+          "palm_world_mm": {
+            "max": 1.117849288912871,
+            "t_s": 7.559
+          },
+          "palm_rotation_deg": {
+            "max": 0.25504333384531946,
+            "t_s": 11.065
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 7.638224138818721,
+            "t_s": 10.46,
+            "at": "left_index_PIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 1.7420704444066362,
+            "t_s": 10.44,
+            "at": "left_index_PIP"
+          },
+          "pad_world_mm": {
+            "max": 27.762310872108046,
+            "t_s": 11.1,
+            "at": "index"
+          },
+          "pad_palm_mm": {
+            "max": 9.195748455233586,
+            "t_s": 0.26,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 22.1166663399565,
+            "t_s": 7.54
+          },
+          "palm_rotation_deg": {
+            "max": 5.070306718889609,
+            "t_s": 11.06
+          }
+        }
+      }
+    },
+    "pickup": {
+      "start_s": 0.0,
+      "end_s": 3.6,
+      "right": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.05700900544575655,
+            "p99": 0.14917653531230396,
+            "max": 0.161552078194932,
+            "t_s": 2.615,
+            "at": "right_middle_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 0.11432681754241766,
+            "p99": 0.3783567775352049,
+            "max": 0.5474367831825866,
+            "t_s": 0.28,
+            "at": "right_middle_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 0.6495681056904614,
+            "p99": 2.4524574217949513,
+            "max": 5.762738120029809,
+            "t_s": 0.035,
+            "at": "right_thumb_CMC_FE"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.05700899396922309,
+            "p99": 0.14917650019624001,
+            "max": 0.16155207719095732,
+            "t_s": 2.615,
+            "at": "right_middle_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 0.11430108406517937,
+            "p99": 0.37831541850760764,
+            "max": 0.5448500210447627,
+            "t_s": 0.274,
+            "at": "right_middle_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 0.6274141972395415,
+            "p99": 2.455068158629957,
+            "max": 4.425666874641188,
+            "t_s": 0.021,
+            "at": "right_thumb_CMC_FE"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.05699381544576481,
+            "p99": 0.14901400944095045,
+            "max": 0.16149155862848902,
+            "t_s": 2.62,
+            "at": "right_middle_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 0.1143134407585034,
+            "p99": 0.37437117179965135,
+            "max": 0.5407570323485988,
+            "t_s": 0.28,
+            "at": "right_middle_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 0.6050885335803404,
+            "p99": 2.3186720546604893,
+            "max": 3.3427249273871444,
+            "t_s": 0.5,
+            "at": "right_middle_PIP"
+          }
+        },
+        "rhythm": {
+          "frames": 90,
+          "quiet_s": 0.4,
+          "longest_quiet_s": 0.32,
+          "speed_bursts_s": [],
+          "active_curl_s": 1.88,
+          "two_or_more_active_s": 0.96,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": 0.9946780756565878,
+          "four_closing_s": 0.0,
+          "four_opening_s": 0.04,
+          "opposing_curl_s": 0.0,
+          "four_same_direction_active_fraction": 0.02127659574468085
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.018512504504274118,
+            "t_s": 2.615,
+            "at": "right_middle_PIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 6.273163445316108e-05,
+            "t_s": 0.28,
+            "at": "right_middle_PIP"
+          },
+          "pad_world_mm": {
+            "max": 0.037881437405503156,
+            "t_s": 2.665,
+            "at": "middle"
+          },
+          "pad_palm_mm": {
+            "max": 0.04556711113413323,
+            "t_s": 2.629,
+            "at": "middle"
+          },
+          "palm_world_mm": {
+            "max": 0.003923897817268295,
+            "t_s": 2.505
+          },
+          "palm_rotation_deg": {
+            "max": 0.0020558103545106265,
+            "t_s": 2.497
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 0.3701113894560766,
+            "t_s": 2.62,
+            "at": "right_middle_PIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.024786476556475236,
+            "t_s": 0.28,
+            "at": "right_middle_PIP"
+          },
+          "pad_world_mm": {
+            "max": 0.7573915638111085,
+            "t_s": 2.66,
+            "at": "middle"
+          },
+          "pad_palm_mm": {
+            "max": 0.9109623063044869,
+            "t_s": 2.62,
+            "at": "middle"
+          },
+          "palm_world_mm": {
+            "max": 0.07839981463828381,
+            "t_s": 2.5
+          },
+          "palm_rotation_deg": {
+            "max": 0.041070143540756915,
+            "t_s": 2.5
+          }
+        }
+      },
+      "left": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.32740796710518244,
+            "p99": 1.7063621645338984,
+            "max": 2.4327241352149476,
+            "t_s": 0.523,
+            "at": "left_index_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 2.75973003451338,
+            "p99": 10.214123340240162,
+            "max": 120.28286454091042,
+            "t_s": 0.004,
+            "at": "left_pinky_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 142.81713865605894,
+            "p99": 518.8928580517062,
+            "max": 7025.766322665827,
+            "t_s": 0.011,
+            "at": "left_pinky_MCP_FE"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.32706043031872745,
+            "p99": 1.6854040428543267,
+            "max": 2.4321339571724,
+            "t_s": 0.525,
+            "at": "left_index_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 1.9025499449771202,
+            "p99": 9.264855958228685,
+            "max": 17.958036920284748,
+            "t_s": 0.416,
+            "at": "left_pinky_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 36.904812603435744,
+            "p99": 148.34867116483704,
+            "max": 568.738819373138,
+            "t_s": 2.099,
+            "at": "left_index_MCP_AA"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.3262140699582537,
+            "p99": 1.6192132543597417,
+            "max": 2.4128895116164397,
+            "t_s": 0.54,
+            "at": "left_index_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 1.8573924056162856,
+            "p99": 8.983416256060229,
+            "max": 17.022822745418054,
+            "t_s": 0.4,
+            "at": "left_pinky_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 31.527849888887665,
+            "p99": 133.73977312634966,
+            "max": 542.2167503997912,
+            "t_s": 2.1,
+            "at": "left_index_MCP_AA"
+          }
+        },
+        "rhythm": {
+          "frames": 90,
+          "quiet_s": 0.12,
+          "longest_quiet_s": 0.12,
+          "speed_bursts_s": [
+            0.26,
+            0.54,
+            1.1,
+            2.1,
+            2.54
+          ],
+          "active_curl_s": 1.76,
+          "two_or_more_active_s": 1.16,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": -0.7416402964941619,
+          "four_closing_s": 0.0,
+          "four_opening_s": 0.0,
+          "opposing_curl_s": 1.16,
+          "four_same_direction_active_fraction": 0.0
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.278769651334859,
+            "t_s": 0.523,
+            "at": "left_index_PIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.013783400971875902,
+            "t_s": 0.004,
+            "at": "left_pinky_MCP_FE"
+          },
+          "pad_world_mm": {
+            "max": 0.746150768143762,
+            "t_s": 0.561,
+            "at": "thumb"
+          },
+          "pad_palm_mm": {
+            "max": 0.4649537406205076,
+            "t_s": 0.273,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 0.3863930278121703,
+            "t_s": 0.583
+          },
+          "palm_rotation_deg": {
+            "max": 0.18621258241791205,
+            "t_s": 0.331
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 5.529935417880176,
+            "t_s": 0.54,
+            "at": "left_index_PIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.7802687189694044,
+            "t_s": 0.4,
+            "at": "left_pinky_MCP_FE"
+          },
+          "pad_world_mm": {
+            "max": 14.794737628368448,
+            "t_s": 0.58,
+            "at": "thumb"
+          },
+          "pad_palm_mm": {
+            "max": 9.195748455233586,
+            "t_s": 0.26,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 7.711351383415169,
+            "t_s": 0.58
+          },
+          "palm_rotation_deg": {
+            "max": 3.3708708092518997,
+            "t_s": 0.34
+          }
+        }
+      }
+    },
+    "leader": {
+      "start_s": 3.6,
+      "end_s": 5.6,
+      "right": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.12343741347990571,
+            "p99": 0.38956327265796686,
+            "max": 0.45186196570035086,
+            "t_s": 5.109,
+            "at": "right_middle_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 0.30726580206059,
+            "p99": 1.1086763398124977,
+            "max": 3.301668675778635,
+            "t_s": 5.56,
+            "at": "right_index_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 3.7616776724483882,
+            "p99": 14.756013296118736,
+            "max": 147.04677452070936,
+            "t_s": 5.599,
+            "at": "right_index_MCP_FE"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.12343793618401809,
+            "p99": 0.38955715807113517,
+            "max": 0.4518587725763079,
+            "t_s": 5.109,
+            "at": "right_middle_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 0.3104774982344889,
+            "p99": 1.117388008274799,
+            "max": 3.488276565363768,
+            "t_s": 5.598,
+            "at": "right_index_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 2.0773083978144893,
+            "p99": 8.791489521792116,
+            "max": 24.947790486229415,
+            "t_s": 5.517,
+            "at": "right_index_MCP_FE"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.12338714001110301,
+            "p99": 0.3883923634835471,
+            "max": 0.45156198306689765,
+            "t_s": 5.1,
+            "at": "right_middle_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 0.2903121597838178,
+            "p99": 1.0023178187910153,
+            "max": 2.8884956503098453,
+            "t_s": 5.56,
+            "at": "right_index_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 2.0080373346122924,
+            "p99": 8.256384066808627,
+            "max": 22.333910040491997,
+            "t_s": 5.54,
+            "at": "right_index_MCP_FE"
+          }
+        },
+        "rhythm": {
+          "frames": 50,
+          "quiet_s": 0.24,
+          "longest_quiet_s": 0.24,
+          "speed_bursts_s": [
+            5.1
+          ],
+          "active_curl_s": 1.16,
+          "two_or_more_active_s": 1.0,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": null,
+          "four_closing_s": 0.0,
+          "four_opening_s": 0.0,
+          "opposing_curl_s": 0.0,
+          "four_same_direction_active_fraction": 0.0
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.05177956711423054,
+            "t_s": 5.109,
+            "at": "right_middle_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.0003783433609453263,
+            "t_s": 5.56,
+            "at": "right_index_MCP_FE"
+          },
+          "pad_world_mm": {
+            "max": 0.13251909970236672,
+            "t_s": 5.141,
+            "at": "middle"
+          },
+          "pad_palm_mm": {
+            "max": 0.12407220700650834,
+            "t_s": 5.123,
+            "at": "middle"
+          },
+          "palm_world_mm": {
+            "max": 0.009958044118526342,
+            "t_s": 5.599
+          },
+          "palm_rotation_deg": {
+            "max": 0.008372351299413848,
+            "t_s": 5.591
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 1.0349038327316473,
+            "t_s": 5.1,
+            "at": "right_middle_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.1323988879237202,
+            "t_s": 5.56,
+            "at": "right_index_MCP_FE"
+          },
+          "pad_world_mm": {
+            "max": 2.648840949458419,
+            "t_s": 5.14,
+            "at": "middle"
+          },
+          "pad_palm_mm": {
+            "max": 2.4782610282343,
+            "t_s": 5.14,
+            "at": "middle"
+          },
+          "palm_world_mm": {
+            "max": 0.17037951319718592,
+            "t_s": 5.58
+          },
+          "palm_rotation_deg": {
+            "max": 0.1586995131088791,
+            "t_s": 5.58
+          }
+        }
+      },
+      "left": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.05397021953588967,
+            "p99": 0.20925790258176805,
+            "max": 0.49422259566417326,
+            "t_s": 5.599,
+            "at": "left_pinky_MCP_AA"
+          },
+          "accel_rad_s2": {
+            "rms": 0.6499637853868264,
+            "p99": 2.4529985955224625,
+            "max": 15.926270687471877,
+            "t_s": 3.8,
+            "at": "left_index_DIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 174.90860193153227,
+            "p99": 471.41424024183794,
+            "max": 8086.705325732746,
+            "t_s": 3.801,
+            "at": "left_index_DIP"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.053817827288476464,
+            "p99": 0.21241936159545438,
+            "max": 0.4677047211167906,
+            "t_s": 5.599,
+            "at": "left_pinky_MCP_AA"
+          },
+          "accel_rad_s2": {
+            "rms": 0.4551061982199006,
+            "p99": 2.1234593217607456,
+            "max": 3.785171366357809,
+            "t_s": 5.598,
+            "at": "left_ring_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 13.103222442887349,
+            "p99": 52.957304605416276,
+            "max": 202.04914842614218,
+            "t_s": 5.599,
+            "at": "left_index_MCP_AA"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.05365790379003171,
+            "p99": 0.21647487032267795,
+            "max": 0.4262723052122941,
+            "t_s": 5.58,
+            "at": "left_pinky_MCP_AA"
+          },
+          "accel_rad_s2": {
+            "rms": 0.4244279160359722,
+            "p99": 1.9357699625221765,
+            "max": 3.220115496234757,
+            "t_s": 5.56,
+            "at": "left_ring_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 10.702861643142095,
+            "p99": 51.10633462776061,
+            "max": 119.33870749726876,
+            "t_s": 3.7,
+            "at": "left_index_MCP_AA"
+          }
+        },
+        "rhythm": {
+          "frames": 50,
+          "quiet_s": 0.08,
+          "longest_quiet_s": 0.08,
+          "speed_bursts_s": [],
+          "active_curl_s": 0.28,
+          "two_or_more_active_s": 0.08,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": 0.8766840472549118,
+          "four_closing_s": 0.0,
+          "four_opening_s": 0.0,
+          "opposing_curl_s": 0.0,
+          "four_same_direction_active_fraction": 0.0
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.05663373774311541,
+            "t_s": 5.599,
+            "at": "left_pinky_MCP_AA"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.0018250161875501094,
+            "t_s": 3.8,
+            "at": "left_index_DIP"
+          },
+          "pad_world_mm": {
+            "max": 0.2586487479814335,
+            "t_s": 4.963,
+            "at": "middle"
+          },
+          "pad_palm_mm": {
+            "max": 0.1141756150591613,
+            "t_s": 5.599,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 0.24740218929094893,
+            "t_s": 4.943
+          },
+          "palm_rotation_deg": {
+            "max": 0.02004797301643838,
+            "t_s": 3.971
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 0.9769441604790774,
+            "t_s": 5.58,
+            "at": "left_pinky_MCP_AA"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.14759922198314104,
+            "t_s": 5.56,
+            "at": "left_ring_PIP"
+          },
+          "pad_world_mm": {
+            "max": 5.155196935883353,
+            "t_s": 4.98,
+            "at": "index"
+          },
+          "pad_palm_mm": {
+            "max": 2.1548488842230076,
+            "t_s": 5.58,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 4.942035586065672,
+            "t_s": 4.94
+          },
+          "palm_rotation_deg": {
+            "max": 0.39831951063072357,
+            "t_s": 3.98
+          }
+        }
+      }
+    },
+    "wind": {
+      "start_s": 5.6,
+      "end_s": 13.56,
+      "right": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.30686718991810064,
+            "p99": 1.1279163984095752,
+            "max": 2.0738232628537134,
+            "t_s": 8.699,
+            "at": "right_thumb_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 2.0038414217502596,
+            "p99": 8.592542285641162,
+            "max": 21.21373515517888,
+            "t_s": 12.274,
+            "at": "right_index_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 143.56439355440637,
+            "p99": 584.9135441022597,
+            "max": 4035.15409672095,
+            "t_s": 9.997,
+            "at": "right_index_PIP"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.3068255410472532,
+            "p99": 1.1289323759384142,
+            "max": 2.0735479181586136,
+            "t_s": 8.699,
+            "at": "right_thumb_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 1.9426176519559166,
+            "p99": 8.47626969356512,
+            "max": 17.847185456110193,
+            "t_s": 8.482,
+            "at": "right_thumb_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 27.05371595194445,
+            "p99": 122.99912628327453,
+            "max": 329.76339069124003,
+            "t_s": 8.227,
+            "at": "right_middle_MCP_FE"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.30605107619548577,
+            "p99": 1.1295397288132218,
+            "max": 2.0693924512760145,
+            "t_s": 8.7,
+            "at": "right_thumb_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 1.9079017771628224,
+            "p99": 8.266674015625686,
+            "max": 17.34005470539507,
+            "t_s": 8.48,
+            "at": "right_thumb_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 24.862051651942462,
+            "p99": 112.5201842057799,
+            "max": 265.1043902233662,
+            "t_s": 8.3,
+            "at": "right_middle_MCP_FE"
+          }
+        },
+        "rhythm": {
+          "frames": 199,
+          "quiet_s": 0.0,
+          "longest_quiet_s": 0.0,
+          "speed_bursts_s": [
+            5.94,
+            6.74,
+            7.66,
+            8.02,
+            8.34,
+            8.7,
+            9.58,
+            9.98,
+            11.78,
+            12.38,
+            12.82
+          ],
+          "active_curl_s": 6.52,
+          "two_or_more_active_s": 3.12,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": 0.7310352826182374,
+          "four_closing_s": 0.08,
+          "four_opening_s": 0.0,
+          "opposing_curl_s": 1.6,
+          "four_same_direction_active_fraction": 0.012269938650306749
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.23764264083513467,
+            "t_s": 8.699,
+            "at": "right_thumb_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.002430914984200105,
+            "t_s": 12.274,
+            "at": "right_index_PIP"
+          },
+          "pad_world_mm": {
+            "max": 1.2267837751014667,
+            "t_s": 9.545,
+            "at": "thumb"
+          },
+          "pad_palm_mm": {
+            "max": 0.24300054411133978,
+            "t_s": 9.575,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 0.8955565751281991,
+            "t_s": 9.523
+          },
+          "palm_rotation_deg": {
+            "max": 0.24875459308388462,
+            "t_s": 9.295
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 4.7426981445738985,
+            "t_s": 8.7,
+            "at": "right_thumb_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.7948095609160812,
+            "t_s": 8.48,
+            "at": "right_thumb_MCP_FE"
+          },
+          "pad_world_mm": {
+            "max": 24.482210768539314,
+            "t_s": 9.54,
+            "at": "thumb"
+          },
+          "pad_palm_mm": {
+            "max": 4.8474160444785515,
+            "t_s": 9.58,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 17.842742163118643,
+            "t_s": 9.54
+          },
+          "palm_rotation_deg": {
+            "max": 4.966175896956399,
+            "t_s": 9.3
+          }
+        }
+      },
+      "left": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.5203631568538964,
+            "p99": 2.06555342704172,
+            "max": 3.58293696203299,
+            "t_s": 10.469,
+            "at": "left_index_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 3.5463011647879097,
+            "p99": 15.014213758833005,
+            "max": 61.581091463119854,
+            "t_s": 10.44,
+            "at": "left_index_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 155.5103122580685,
+            "p99": 655.4950634147056,
+            "max": 3946.1770744986247,
+            "t_s": 7.795,
+            "at": "left_index_PIP"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.5201146874737198,
+            "p99": 2.0619850631862517,
+            "max": 3.45777995217017,
+            "t_s": 10.475,
+            "at": "left_index_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 3.388822113838668,
+            "p99": 14.44925576087288,
+            "max": 38.90898254749197,
+            "t_s": 10.438,
+            "at": "left_index_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 72.65471195930573,
+            "p99": 284.8988126015474,
+            "max": 1498.1563458693613,
+            "t_s": 10.471,
+            "at": "left_index_PIP"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.5189120472012936,
+            "p99": 2.0373793208194897,
+            "max": 3.3328040056923776,
+            "t_s": 10.46,
+            "at": "left_index_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 3.2817353318888003,
+            "p99": 13.951812320724033,
+            "max": 38.006081320720796,
+            "t_s": 10.44,
+            "at": "left_index_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 62.055432367118925,
+            "p99": 241.311590582909,
+            "max": 1142.3093356066372,
+            "t_s": 10.46,
+            "at": "left_index_PIP"
+          }
+        },
+        "rhythm": {
+          "frames": 199,
+          "quiet_s": 0.0,
+          "longest_quiet_s": 0.0,
+          "speed_bursts_s": [
+            6.06,
+            6.3,
+            6.9,
+            7.5,
+            8.9,
+            9.5,
+            10.02,
+            10.26,
+            10.46,
+            10.86,
+            11.62,
+            12.5,
+            12.82
+          ],
+          "active_curl_s": 7.44,
+          "two_or_more_active_s": 6.36,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 1,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": 0.2665842793561493,
+          "four_closing_s": 0.0,
+          "four_opening_s": 0.36,
+          "opposing_curl_s": 4.2,
+          "four_same_direction_active_fraction": 0.04838709677419355
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.4105743323718304,
+            "t_s": 10.469,
+            "at": "left_index_PIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.007056673277291742,
+            "t_s": 10.44,
+            "at": "left_index_PIP"
+          },
+          "pad_world_mm": {
+            "max": 1.3984046765597633,
+            "t_s": 11.075,
+            "at": "middle"
+          },
+          "pad_palm_mm": {
+            "max": 0.47738576261261456,
+            "t_s": 10.475,
+            "at": "middle"
+          },
+          "palm_world_mm": {
+            "max": 1.117849288912871,
+            "t_s": 7.559
+          },
+          "palm_rotation_deg": {
+            "max": 0.25504333384531946,
+            "t_s": 11.065
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 7.638224138818721,
+            "t_s": 10.46,
+            "at": "left_index_PIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 1.7420704444066362,
+            "t_s": 10.44,
+            "at": "left_index_PIP"
+          },
+          "pad_world_mm": {
+            "max": 27.762310872108046,
+            "t_s": 11.1,
+            "at": "index"
+          },
+          "pad_palm_mm": {
+            "max": 8.579431534442204,
+            "t_s": 10.46,
+            "at": "middle"
+          },
+          "palm_world_mm": {
+            "max": 22.1166663399565,
+            "t_s": 7.54
+          },
+          "palm_rotation_deg": {
+            "max": 5.070306718889609,
+            "t_s": 11.06
+          }
+        }
+      }
+    },
+    "reach_tool": {
+      "start_s": 13.56,
+      "end_s": 17.16,
+      "right": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.18545753391941544,
+            "p99": 0.8600828350367958,
+            "max": 1.3764742737641806,
+            "t_s": 16.999,
+            "at": "right_thumb_MCP_AA"
+          },
+          "accel_rad_s2": {
+            "rms": 1.7308253162777354,
+            "p99": 7.170963769767285,
+            "max": 36.651326388470466,
+            "t_s": 17.12,
+            "at": "right_thumb_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 116.85659213641812,
+            "p99": 328.7078033099856,
+            "max": 8461.840885036487,
+            "t_s": 17.115,
+            "at": "right_middle_PIP"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.18492385896884653,
+            "p99": 0.8558173311880998,
+            "max": 1.378110110105815,
+            "t_s": 17.001,
+            "at": "right_thumb_MCP_AA"
+          },
+          "accel_rad_s2": {
+            "rms": 1.58688803989279,
+            "p99": 6.958128280529082,
+            "max": 21.288403163705063,
+            "t_s": 17.124,
+            "at": "right_thumb_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 35.127937765176625,
+            "p99": 149.82232992240316,
+            "max": 744.231460486633,
+            "t_s": 17.095,
+            "at": "right_thumb_MCP_FE"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.18454758411994257,
+            "p99": 0.8416267593395962,
+            "max": 1.327493009893882,
+            "t_s": 16.98,
+            "at": "right_thumb_MCP_AA"
+          },
+          "accel_rad_s2": {
+            "rms": 1.5406748607467393,
+            "p99": 6.503838580336597,
+            "max": 21.3066634334768,
+            "t_s": 17.12,
+            "at": "right_thumb_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 33.373307227666075,
+            "p99": 133.0622069242165,
+            "max": 643.4729530329988,
+            "t_s": 17.1,
+            "at": "right_thumb_MCP_FE"
+          }
+        },
+        "rhythm": {
+          "frames": 90,
+          "quiet_s": 0.0,
+          "longest_quiet_s": 0.0,
+          "speed_bursts_s": [
+            14.42,
+            14.7,
+            15.3,
+            16.14,
+            16.54,
+            16.98
+          ],
+          "active_curl_s": 2.28,
+          "two_or_more_active_s": 1.36,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": 0.9375043139372273,
+          "four_closing_s": 0.16,
+          "four_opening_s": 0.32,
+          "opposing_curl_s": 0.2,
+          "four_same_direction_active_fraction": 0.21052631578947367
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.15773233299004522,
+            "t_s": 16.999,
+            "at": "right_thumb_MCP_AA"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.004199932631231639,
+            "t_s": 17.12,
+            "at": "right_thumb_MCP_FE"
+          },
+          "pad_world_mm": {
+            "max": 0.8218966153919035,
+            "t_s": 15.145,
+            "at": "pinky"
+          },
+          "pad_palm_mm": {
+            "max": 0.2888631246825604,
+            "t_s": 16.161,
+            "at": "thumb"
+          },
+          "palm_world_mm": {
+            "max": 0.6229605157301231,
+            "t_s": 14.733
+          },
+          "palm_rotation_deg": {
+            "max": 0.2281388655191038,
+            "t_s": 17.153
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 3.042389872001515,
+            "t_s": 16.98,
+            "at": "right_thumb_MCP_AA"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.9766255121951523,
+            "t_s": 17.12,
+            "at": "right_thumb_MCP_FE"
+          },
+          "pad_world_mm": {
+            "max": 16.413415911060227,
+            "t_s": 15.14,
+            "at": "pinky"
+          },
+          "pad_palm_mm": {
+            "max": 5.743736343431254,
+            "t_s": 16.14,
+            "at": "thumb"
+          },
+          "palm_world_mm": {
+            "max": 12.301419157431683,
+            "t_s": 15.74
+          },
+          "palm_rotation_deg": {
+            "max": 4.252069176203975,
+            "t_s": 16.54
+          }
+        }
+      },
+      "left": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.04037476396081551,
+            "p99": 0.15290710557093282,
+            "max": 0.2516996483419853,
+            "t_s": 14.377,
+            "at": "left_index_DIP"
+          },
+          "accel_rad_s2": {
+            "rms": 0.3931319342236854,
+            "p99": 1.31055178753365,
+            "max": 14.916641385856119,
+            "t_s": 13.608,
+            "at": "left_pinky_CMC"
+          },
+          "jerk_rad_s3": {
+            "rms": 55.80864506520016,
+            "p99": 166.2338991190171,
+            "max": 3012.343984100689,
+            "t_s": 13.599,
+            "at": "left_pinky_CMC"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.04026876904395793,
+            "p99": 0.15289272307908405,
+            "max": 0.24428591038339054,
+            "t_s": 14.379,
+            "at": "left_index_DIP"
+          },
+          "accel_rad_s2": {
+            "rms": 0.20647312779108526,
+            "p99": 0.9537877871076986,
+            "max": 1.8943434726692576,
+            "t_s": 14.332,
+            "at": "left_index_DIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 5.704792394721409,
+            "p99": 29.5996556871903,
+            "max": 63.70803073973974,
+            "t_s": 14.375,
+            "at": "left_index_DIP"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.04021333737601787,
+            "p99": 0.15075292958461892,
+            "max": 0.24455314698869635,
+            "t_s": 14.38,
+            "at": "left_index_DIP"
+          },
+          "accel_rad_s2": {
+            "rms": 0.20135594274026788,
+            "p99": 0.935772426944536,
+            "max": 1.678003202940856,
+            "t_s": 14.48,
+            "at": "left_index_DIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 4.36700073157203,
+            "p99": 20.301769888466787,
+            "max": 57.461171337496246,
+            "t_s": 14.38,
+            "at": "left_index_DIP"
+          }
+        },
+        "rhythm": {
+          "frames": 90,
+          "quiet_s": 0.04,
+          "longest_quiet_s": 0.04,
+          "speed_bursts_s": [],
+          "active_curl_s": 0.2,
+          "two_or_more_active_s": 0.0,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": 0.9992284689946,
+          "four_closing_s": 0.0,
+          "four_opening_s": 0.0,
+          "opposing_curl_s": 0.0,
+          "four_same_direction_active_fraction": 0.0
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.028842655109845496,
+            "t_s": 14.377,
+            "at": "left_index_DIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.0017093211918394618,
+            "t_s": 13.608,
+            "at": "left_pinky_CMC"
+          },
+          "pad_world_mm": {
+            "max": 0.19902067577428256,
+            "t_s": 14.101,
+            "at": "pinky"
+          },
+          "pad_palm_mm": {
+            "max": 0.03426189426804922,
+            "t_s": 13.567,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 0.16582778845951196,
+            "t_s": 14.075
+          },
+          "palm_rotation_deg": {
+            "max": 0.025050271570270448,
+            "t_s": 14.069
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 0.5604745275637903,
+            "t_s": 14.38,
+            "at": "left_index_DIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.07691400123035617,
+            "t_s": 14.48,
+            "at": "left_index_DIP"
+          },
+          "pad_world_mm": {
+            "max": 3.9752927475354016,
+            "t_s": 14.1,
+            "at": "pinky"
+          },
+          "pad_palm_mm": {
+            "max": 0.5533563980086642,
+            "t_s": 13.58,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 3.289543658274476,
+            "t_s": 14.06
+          },
+          "palm_rotation_deg": {
+            "max": 0.49876768462309184,
+            "t_s": 14.06
+          }
+        }
+      }
+    },
+    "carry_cut": {
+      "start_s": 17.16,
+      "end_s": 21.0,
+      "right": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.28239666381870016,
+            "p99": 1.202735287913897,
+            "max": 1.8438517493444828,
+            "t_s": 17.441,
+            "at": "right_thumb_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 2.0173320179850482,
+            "p99": 8.977465537091401,
+            "max": 27.42585076847279,
+            "t_s": 17.64,
+            "at": "right_thumb_IP"
+          },
+          "jerk_rad_s3": {
+            "rms": 83.5508364697862,
+            "p99": 245.0688582460517,
+            "max": 2798.14802180145,
+            "t_s": 20.501,
+            "at": "right_index_PIP"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.28253313308924716,
+            "p99": 1.2036760701332083,
+            "max": 1.8455651611523627,
+            "t_s": 17.445,
+            "at": "right_thumb_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 1.9972937160168547,
+            "p99": 9.198224706394877,
+            "max": 24.623534038106797,
+            "t_s": 17.636,
+            "at": "right_thumb_IP"
+          },
+          "jerk_rad_s3": {
+            "rms": 30.823161863559427,
+            "p99": 139.62538997071985,
+            "max": 702.7109755058935,
+            "t_s": 17.161,
+            "at": "right_thumb_MCP_FE"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.2814734993829115,
+            "p99": 1.191585621536108,
+            "max": 1.8265467472915158,
+            "t_s": 17.46,
+            "at": "right_thumb_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 1.960722591565348,
+            "p99": 9.083556110739542,
+            "max": 23.63384669070333,
+            "t_s": 17.64,
+            "at": "right_thumb_IP"
+          },
+          "jerk_rad_s3": {
+            "rms": 26.366886956105994,
+            "p99": 125.74764914405004,
+            "max": 265.62894331345206,
+            "t_s": 17.18,
+            "at": "right_thumb_MCP_FE"
+          }
+        },
+        "rhythm": {
+          "frames": 96,
+          "quiet_s": 0.0,
+          "longest_quiet_s": 0.0,
+          "speed_bursts_s": [
+            17.18,
+            17.46,
+            17.78,
+            18.7,
+            19.74,
+            20.5
+          ],
+          "active_curl_s": 3.16,
+          "two_or_more_active_s": 2.52,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": 0.9225563626089484,
+          "four_closing_s": 0.0,
+          "four_opening_s": 0.04,
+          "opposing_curl_s": 1.12,
+          "four_same_direction_active_fraction": 0.012658227848101266
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.21128984657050523,
+            "t_s": 17.441,
+            "at": "right_thumb_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.003142770997178233,
+            "t_s": 17.64,
+            "at": "right_thumb_IP"
+          },
+          "pad_world_mm": {
+            "max": 0.6213047664645257,
+            "t_s": 19.771,
+            "at": "ring"
+          },
+          "pad_palm_mm": {
+            "max": 0.23970474669505515,
+            "t_s": 17.501,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 0.45535695866925374,
+            "t_s": 17.711
+          },
+          "palm_rotation_deg": {
+            "max": 0.22165187479671938,
+            "t_s": 17.161
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 4.186136788126095,
+            "t_s": 17.46,
+            "at": "right_thumb_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 1.0832957352292227,
+            "t_s": 17.64,
+            "at": "right_thumb_IP"
+          },
+          "pad_world_mm": {
+            "max": 12.404896556126626,
+            "t_s": 19.78,
+            "at": "ring"
+          },
+          "pad_palm_mm": {
+            "max": 4.783825698190127,
+            "t_s": 17.5,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 8.951369953923031,
+            "t_s": 17.7
+          },
+          "palm_rotation_deg": {
+            "max": 3.8879423539142675,
+            "t_s": 17.18
+          }
+        }
+      },
+      "left": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.025311709562018603,
+            "p99": 0.0999016384206819,
+            "max": 0.2513856561159322,
+            "t_s": 20.971,
+            "at": "left_index_DIP"
+          },
+          "accel_rad_s2": {
+            "rms": 0.13966105420358257,
+            "p99": 0.7174753149361004,
+            "max": 2.463433779104074,
+            "t_s": 20.56,
+            "at": "left_index_DIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 39.382920814656906,
+            "p99": 137.31202240671593,
+            "max": 1287.1866464647662,
+            "t_s": 20.561,
+            "at": "left_thumb_IP"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.025277868304762578,
+            "p99": 0.09991167156766015,
+            "max": 0.2465890821973793,
+            "t_s": 20.967,
+            "at": "left_index_DIP"
+          },
+          "accel_rad_s2": {
+            "rms": 0.1193289449254661,
+            "p99": 0.5630710434664788,
+            "max": 1.816647395319615,
+            "t_s": 20.914,
+            "at": "left_index_DIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 2.77164141335439,
+            "p99": 9.86397577784626,
+            "max": 63.468005434552666,
+            "t_s": 20.967,
+            "at": "left_index_DIP"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.025274730335911447,
+            "p99": 0.09983318187436337,
+            "max": 0.2415251054986245,
+            "t_s": 20.98,
+            "at": "left_index_DIP"
+          },
+          "accel_rad_s2": {
+            "rms": 0.10822421282116569,
+            "p99": 0.46682083237559546,
+            "max": 1.5906897289034994,
+            "t_s": 20.92,
+            "at": "left_index_DIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 2.4334060255111893,
+            "p99": 9.345325244337209,
+            "max": 48.16517204003952,
+            "t_s": 20.98,
+            "at": "left_index_DIP"
+          }
+        },
+        "rhythm": {
+          "frames": 96,
+          "quiet_s": 0.36,
+          "longest_quiet_s": 0.36,
+          "speed_bursts_s": [
+            20.98
+          ],
+          "active_curl_s": 0.0,
+          "two_or_more_active_s": 0.0,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": null,
+          "four_closing_s": 0.0,
+          "four_opening_s": 0.0,
+          "opposing_curl_s": 0.0,
+          "four_same_direction_active_fraction": null
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.028806674251139974,
+            "t_s": 20.971,
+            "at": "left_index_DIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.0002822887173052523,
+            "t_s": 20.56,
+            "at": "left_index_DIP"
+          },
+          "pad_world_mm": {
+            "max": 0.03468444012456926,
+            "t_s": 20.967,
+            "at": "ring"
+          },
+          "pad_palm_mm": {
+            "max": 0.024990344728612418,
+            "t_s": 20.647,
+            "at": "ring"
+          },
+          "palm_world_mm": {
+            "max": 0.05785238131888872,
+            "t_s": 20.999
+          },
+          "palm_rotation_deg": {
+            "max": 0.025562597582450778,
+            "t_s": 20.999
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 0.5535347676609255,
+            "t_s": 20.98,
+            "at": "left_index_DIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.07291184638478368,
+            "t_s": 20.92,
+            "at": "left_index_DIP"
+          },
+          "pad_world_mm": {
+            "max": 0.6743064161094757,
+            "t_s": 20.98,
+            "at": "ring"
+          },
+          "pad_palm_mm": {
+            "max": 0.49897174032733554,
+            "t_s": 20.66,
+            "at": "ring"
+          },
+          "palm_world_mm": {
+            "max": 1.008570100789732,
+            "t_s": 20.98
+          },
+          "palm_rotation_deg": {
+            "max": 0.457198573374958,
+            "t_s": 20.98
+          }
+        }
+      }
+    },
+    "return": {
+      "start_s": 21.0,
+      "end_s": 24.84,
+      "right": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.3066009536877739,
+            "p99": 1.1561849402484776,
+            "max": 1.9128765063815,
+            "t_s": 23.601,
+            "at": "right_thumb_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 2.4366640849373407,
+            "p99": 10.221000501904303,
+            "max": 31.508277511249627,
+            "t_s": 23.898,
+            "at": "right_thumb_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 184.1800172177067,
+            "p99": 669.7447807465024,
+            "max": 7251.882117573216,
+            "t_s": 23.855,
+            "at": "right_thumb_MCP_FE"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.306390218504921,
+            "p99": 1.1557773516127419,
+            "max": 1.9127783055812864,
+            "t_s": 23.599,
+            "at": "right_thumb_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 2.2041048992028918,
+            "p99": 9.040932592046808,
+            "max": 23.635691149970302,
+            "t_s": 23.426,
+            "at": "right_thumb_IP"
+          },
+          "jerk_rad_s3": {
+            "rms": 37.72649335586502,
+            "p99": 175.48413137233683,
+            "max": 425.84218083729917,
+            "t_s": 23.847,
+            "at": "right_thumb_MCP_FE"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.30542541579450233,
+            "p99": 1.1487797439509893,
+            "max": 1.8814206727175098,
+            "t_s": 23.58,
+            "at": "right_thumb_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 2.14049434319877,
+            "p99": 9.003480909866845,
+            "max": 23.10107712257613,
+            "t_s": 23.4,
+            "at": "right_pinky_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 32.50776158951453,
+            "p99": 139.2788736628039,
+            "max": 307.8836128722149,
+            "t_s": 23.86,
+            "at": "right_thumb_MCP_FE"
+          }
+        },
+        "rhythm": {
+          "frames": 96,
+          "quiet_s": 0.0,
+          "longest_quiet_s": 0.0,
+          "speed_bursts_s": [
+            21.3,
+            22.3,
+            22.94,
+            23.26,
+            23.58,
+            24.26,
+            24.46
+          ],
+          "active_curl_s": 3.8,
+          "two_or_more_active_s": 3.16,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 1
+          },
+          "active_ring_pinky_cosine": 0.9202230744274468,
+          "four_closing_s": 0.08,
+          "four_opening_s": 0.56,
+          "opposing_curl_s": 1.04,
+          "four_same_direction_active_fraction": 0.16842105263157894
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.2191995010907793,
+            "t_s": 23.601,
+            "at": "right_thumb_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.0036105826422431378,
+            "t_s": 23.898,
+            "at": "right_thumb_MCP_FE"
+          },
+          "pad_world_mm": {
+            "max": 0.8345079724671247,
+            "t_s": 24.457,
+            "at": "pinky"
+          },
+          "pad_palm_mm": {
+            "max": 0.24934820780701197,
+            "t_s": 24.555,
+            "at": "thumb"
+          },
+          "palm_world_mm": {
+            "max": 0.7045686159135971,
+            "t_s": 24.457
+          },
+          "palm_rotation_deg": {
+            "max": 0.2800474570962907,
+            "t_s": 24.525
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 4.311898561415099,
+            "t_s": 23.58,
+            "at": "right_thumb_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 1.0588753770638657,
+            "t_s": 23.4,
+            "at": "right_pinky_MCP_FE"
+          },
+          "pad_world_mm": {
+            "max": 15.800136099348022,
+            "t_s": 24.46,
+            "at": "ring"
+          },
+          "pad_palm_mm": {
+            "max": 4.700751603208193,
+            "t_s": 24.58,
+            "at": "thumb"
+          },
+          "palm_world_mm": {
+            "max": 12.86662777039988,
+            "t_s": 24.46
+          },
+          "palm_rotation_deg": {
+            "max": 5.13839705757706,
+            "t_s": 24.54
+          }
+        }
+      },
+      "left": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.14114762636033537,
+            "p99": 0.6334073783265384,
+            "max": 1.1666902299335424,
+            "t_s": 23.501,
+            "at": "left_index_DIP"
+          },
+          "accel_rad_s2": {
+            "rms": 2.0284434492130927,
+            "p99": 6.552917628825095,
+            "max": 53.97284601454943,
+            "t_s": 23.48,
+            "at": "left_index_DIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 134.7379429763748,
+            "p99": 611.3640910671018,
+            "max": 2946.7257216114763,
+            "t_s": 23.483,
+            "at": "left_index_DIP"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.13961622944493024,
+            "p99": 0.628219250304562,
+            "max": 1.1523984749803873,
+            "t_s": 24.839,
+            "at": "left_index_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 1.4314027340820572,
+            "p99": 5.99590331165155,
+            "max": 24.729092031078316,
+            "t_s": 23.472,
+            "at": "left_index_DIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 54.77192907897537,
+            "p99": 234.2490779482303,
+            "max": 1282.9712312673048,
+            "t_s": 23.501,
+            "at": "left_index_DIP"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.14005238478275958,
+            "p99": 0.6260350440851348,
+            "max": 1.1282214525395087,
+            "t_s": 24.46,
+            "at": "left_thumb_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 1.5100900511390516,
+            "p99": 5.857832068731653,
+            "max": 25.733401407896025,
+            "t_s": 23.48,
+            "at": "left_index_DIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 54.292724167719335,
+            "p99": 212.36716802200647,
+            "max": 1222.477793946181,
+            "t_s": 23.5,
+            "at": "left_index_DIP"
+          }
+        },
+        "rhythm": {
+          "frames": 96,
+          "quiet_s": 0.0,
+          "longest_quiet_s": 0.0,
+          "speed_bursts_s": [
+            22.74,
+            23.5,
+            24.46
+          ],
+          "active_curl_s": 1.12,
+          "two_or_more_active_s": 0.64,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": 0.8576583582807645,
+          "four_closing_s": 0.0,
+          "four_opening_s": 0.0,
+          "opposing_curl_s": 0.6,
+          "four_same_direction_active_fraction": 0.0
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.13369285234867914,
+            "t_s": 23.501,
+            "at": "left_index_DIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.006184832569886337,
+            "t_s": 23.48,
+            "at": "left_index_DIP"
+          },
+          "pad_world_mm": {
+            "max": 0.6287788222313165,
+            "t_s": 23.083,
+            "at": "ring"
+          },
+          "pad_palm_mm": {
+            "max": 0.20855498926277843,
+            "t_s": 24.461,
+            "at": "thumb"
+          },
+          "palm_world_mm": {
+            "max": 0.4162216931250704,
+            "t_s": 22.871
+          },
+          "palm_rotation_deg": {
+            "max": 0.17025919840012121,
+            "t_s": 23.501
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 2.5856931034653265,
+            "t_s": 24.46,
+            "at": "left_thumb_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 1.1795322345507624,
+            "t_s": 23.48,
+            "at": "left_index_DIP"
+          },
+          "pad_world_mm": {
+            "max": 12.567013278410224,
+            "t_s": 23.1,
+            "at": "ring"
+          },
+          "pad_palm_mm": {
+            "max": 4.090845881626522,
+            "t_s": 24.46,
+            "at": "thumb"
+          },
+          "palm_world_mm": {
+            "max": 8.318839225013189,
+            "t_s": 22.86
+          },
+          "palm_rotation_deg": {
+            "max": 3.380651428869015,
+            "t_s": 22.98
+          }
+        }
+      }
+    },
+    "approach_tip": {
+      "start_s": 24.84,
+      "end_s": 26.6,
+      "right": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.3223313909808224,
+            "p99": 1.2002754323043638,
+            "max": 2.1916991178654586,
+            "t_s": 26.559,
+            "at": "right_thumb_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 2.3891465845454194,
+            "p99": 12.602774759650833,
+            "max": 22.05023799702055,
+            "t_s": 26.598,
+            "at": "right_thumb_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 59.72022103174136,
+            "p99": 249.04719020189808,
+            "max": 771.1663270217051,
+            "t_s": 26.411,
+            "at": "right_thumb_CMC_AA"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.3221131817243379,
+            "p99": 1.2034844569166865,
+            "max": 2.2218938954278733,
+            "t_s": 26.545,
+            "at": "right_thumb_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 2.3373990885725973,
+            "p99": 12.502248776057876,
+            "max": 17.22872115389462,
+            "t_s": 26.536,
+            "at": "right_pinky_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 43.33431852684353,
+            "p99": 219.0201496238362,
+            "max": 491.0918698919353,
+            "t_s": 26.597,
+            "at": "right_pinky_MCP_FE"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.3212280959633579,
+            "p99": 1.167727000294672,
+            "max": 2.1665845770039773,
+            "t_s": 26.54,
+            "at": "right_thumb_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 2.2144171365061402,
+            "p99": 11.423857888878212,
+            "max": 15.982967768083805,
+            "t_s": 26.52,
+            "at": "right_pinky_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 39.03444572441853,
+            "p99": 213.1619598897015,
+            "max": 386.7467694272774,
+            "t_s": 26.42,
+            "at": "right_thumb_CMC_AA"
+          }
+        },
+        "rhythm": {
+          "frames": 44,
+          "quiet_s": 0.0,
+          "longest_quiet_s": 0.0,
+          "speed_bursts_s": [
+            25.78,
+            26.54
+          ],
+          "active_curl_s": 1.76,
+          "two_or_more_active_s": 1.72,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 1
+          },
+          "active_ring_pinky_cosine": 0.8839767649725573,
+          "four_closing_s": 1.36,
+          "four_opening_s": 0.0,
+          "opposing_curl_s": 0.12,
+          "four_same_direction_active_fraction": 0.7727272727272727
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.2511502188324727,
+            "t_s": 26.559,
+            "at": "right_thumb_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.0025267711489765587,
+            "t_s": 26.598,
+            "at": "right_thumb_MCP_FE"
+          },
+          "pad_world_mm": {
+            "max": 0.9928435364071292,
+            "t_s": 25.475,
+            "at": "index"
+          },
+          "pad_palm_mm": {
+            "max": 0.3962533945122054,
+            "t_s": 26.537,
+            "at": "thumb"
+          },
+          "palm_world_mm": {
+            "max": 0.5957642602876464,
+            "t_s": 25.605
+          },
+          "palm_rotation_deg": {
+            "max": 0.5214157786267518,
+            "t_s": 26.479
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 4.9654460888185845,
+            "t_s": 26.54,
+            "at": "right_thumb_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.732605277763865,
+            "t_s": 26.52,
+            "at": "right_pinky_MCP_FE"
+          },
+          "pad_world_mm": {
+            "max": 19.71315314337799,
+            "t_s": 25.5,
+            "at": "ring"
+          },
+          "pad_palm_mm": {
+            "max": 7.782129816861132,
+            "t_s": 26.54,
+            "at": "thumb"
+          },
+          "palm_world_mm": {
+            "max": 11.802756833317977,
+            "t_s": 25.62
+          },
+          "palm_rotation_deg": {
+            "max": 10.208592663582497,
+            "t_s": 26.46
+          }
+        }
+      },
+      "left": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.36752497124003763,
+            "p99": 1.5450861632422712,
+            "max": 1.841482461785171,
+            "t_s": 25.387,
+            "at": "left_pinky_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 1.3470247910020003,
+            "p99": 6.221906743369142,
+            "max": 11.558370498876425,
+            "t_s": 25.16,
+            "at": "left_pinky_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 50.379714363776536,
+            "p99": 193.78219692833812,
+            "max": 1299.7437507933362,
+            "t_s": 25.407,
+            "at": "left_pinky_MCP_FE"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.36751567067363855,
+            "p99": 1.5458481984904064,
+            "max": 1.8309165506852354,
+            "t_s": 25.349,
+            "at": "left_pinky_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 1.304128395997483,
+            "p99": 5.5829841675186715,
+            "max": 11.451405949769455,
+            "t_s": 25.164,
+            "at": "left_pinky_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 9.750444497836746,
+            "p99": 46.61877340800253,
+            "max": 94.2491818478608,
+            "t_s": 25.317,
+            "at": "left_pinky_MCP_FE"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.3672219114634693,
+            "p99": 1.5359794764951582,
+            "max": 1.825471679932586,
+            "t_s": 25.34,
+            "at": "left_pinky_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 1.3052933405756677,
+            "p99": 5.328612200200282,
+            "max": 11.297518725629645,
+            "t_s": 25.16,
+            "at": "left_pinky_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 9.375915922128952,
+            "p99": 44.80520388215221,
+            "max": 78.55860217615731,
+            "t_s": 25.3,
+            "at": "left_pinky_MCP_FE"
+          }
+        },
+        "rhythm": {
+          "frames": 44,
+          "quiet_s": 0.0,
+          "longest_quiet_s": 0.0,
+          "speed_bursts_s": [
+            25.34,
+            26.3
+          ],
+          "active_curl_s": 1.76,
+          "two_or_more_active_s": 1.52,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": 0.6636169902699409,
+          "four_closing_s": 0.52,
+          "four_opening_s": 0.32,
+          "opposing_curl_s": 0.28,
+          "four_same_direction_active_fraction": 0.4772727272727273
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.2110183462153024,
+            "t_s": 25.387,
+            "at": "left_pinky_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.001324491695268278,
+            "t_s": 25.16,
+            "at": "left_pinky_MCP_FE"
+          },
+          "pad_world_mm": {
+            "max": 0.6238603893021947,
+            "t_s": 25.021,
+            "at": "thumb"
+          },
+          "pad_palm_mm": {
+            "max": 0.4231278909688954,
+            "t_s": 25.389,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 0.3901147250802332,
+            "t_s": 25.017
+          },
+          "palm_rotation_deg": {
+            "max": 0.12480275900680735,
+            "t_s": 25.271
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 4.183672915231737,
+            "t_s": 25.34,
+            "at": "left_pinky_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.5178401135588759,
+            "t_s": 25.16,
+            "at": "left_pinky_MCP_FE"
+          },
+          "pad_world_mm": {
+            "max": 12.457189985807181,
+            "t_s": 25.02,
+            "at": "thumb"
+          },
+          "pad_palm_mm": {
+            "max": 8.300827330978949,
+            "t_s": 25.38,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 7.783416029867376,
+            "t_s": 25.02
+          },
+          "palm_rotation_deg": {
+            "max": 2.243922250730054,
+            "t_s": 25.26
+          }
+        }
+      }
+    },
+    "press": {
+      "start_s": 26.6,
+      "end_s": 28.2,
+      "right": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.19861044048680862,
+            "p99": 0.742905017300115,
+            "max": 2.111269152678008,
+            "t_s": 26.601,
+            "at": "right_pinky_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 2.033462613749487,
+            "p99": 7.916153335684677,
+            "max": 28.546184611873485,
+            "t_s": 28.16,
+            "at": "right_thumb_IP"
+          },
+          "jerk_rad_s3": {
+            "rms": 77.28260812825151,
+            "p99": 386.0266998231796,
+            "max": 997.6032033093273,
+            "t_s": 28.171,
+            "at": "right_thumb_IP"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.1983543685509694,
+            "p99": 0.7446081023202648,
+            "max": 2.1090752529825396,
+            "t_s": 26.601,
+            "at": "right_pinky_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 1.875144066713942,
+            "p99": 8.469201940293944,
+            "max": 17.096875111342197,
+            "t_s": 28.156,
+            "at": "right_thumb_IP"
+          },
+          "jerk_rad_s3": {
+            "rms": 43.27336883315736,
+            "p99": 204.08740731475595,
+            "max": 523.04220256056,
+            "t_s": 28.185,
+            "at": "right_thumb_IP"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.19744610610308955,
+            "p99": 0.7320629497315722,
+            "max": 1.9759599996529154,
+            "t_s": 26.62,
+            "at": "right_pinky_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 1.897868955768185,
+            "p99": 6.789270163188521,
+            "max": 17.421026265982075,
+            "t_s": 28.16,
+            "at": "right_thumb_IP"
+          },
+          "jerk_rad_s3": {
+            "rms": 40.6538765479369,
+            "p99": 170.63943313907376,
+            "max": 466.3532173265313,
+            "t_s": 28.18,
+            "at": "right_thumb_IP"
+          }
+        },
+        "rhythm": {
+          "frames": 40,
+          "quiet_s": 0.0,
+          "longest_quiet_s": 0.0,
+          "speed_bursts_s": [
+            27.62
+          ],
+          "active_curl_s": 1.28,
+          "two_or_more_active_s": 1.08,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": 0.7054724063780988,
+          "four_closing_s": 0.0,
+          "four_opening_s": 0.2,
+          "opposing_curl_s": 0.36,
+          "four_same_direction_active_fraction": 0.15625
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.24193362372922259,
+            "t_s": 26.601,
+            "at": "right_pinky_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.0032711517989232933,
+            "t_s": 28.16,
+            "at": "right_thumb_IP"
+          },
+          "pad_world_mm": {
+            "max": 0.6726934903352875,
+            "t_s": 26.601,
+            "at": "pinky"
+          },
+          "pad_palm_mm": {
+            "max": 0.3924626658707593,
+            "t_s": 26.607,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 0.3438821481476298,
+            "t_s": 26.601
+          },
+          "palm_rotation_deg": {
+            "max": 0.25668830578122576,
+            "t_s": 26.601
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 4.528566738671347,
+            "t_s": 26.62,
+            "at": "right_pinky_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.7985210238618599,
+            "t_s": 28.16,
+            "at": "right_thumb_IP"
+          },
+          "pad_world_mm": {
+            "max": 12.362735310459644,
+            "t_s": 26.62,
+            "at": "pinky"
+          },
+          "pad_palm_mm": {
+            "max": 7.498906354291941,
+            "t_s": 26.62,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 6.4862560388338295,
+            "t_s": 26.62
+          },
+          "palm_rotation_deg": {
+            "max": 4.320490348814145,
+            "t_s": 26.62
+          }
+        }
+      },
+      "left": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.07236359871996297,
+            "p99": 0.2307447290182182,
+            "max": 0.30425959670860037,
+            "t_s": 26.601,
+            "at": "left_pinky_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 0.2368369620888089,
+            "p99": 0.9917487467046829,
+            "max": 1.4175462628440716,
+            "t_s": 26.68,
+            "at": "left_index_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 0.8025124744400349,
+            "p99": 3.385579639622604,
+            "max": 4.50877131463745,
+            "t_s": 26.963,
+            "at": "left_index_PIP"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.07236362141071923,
+            "p99": 0.230743871559576,
+            "max": 0.3042609731417345,
+            "t_s": 26.601,
+            "at": "left_pinky_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 0.23683591172927332,
+            "p99": 0.9928453070387461,
+            "max": 1.414618022194114,
+            "t_s": 26.682,
+            "at": "left_index_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 0.8018287676976557,
+            "p99": 3.3586445507410816,
+            "max": 4.502289527308356,
+            "t_s": 26.973,
+            "at": "left_index_PIP"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.07231220258858717,
+            "p99": 0.2301972715111548,
+            "max": 0.2962359736809611,
+            "t_s": 26.62,
+            "at": "left_pinky_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 0.2408120756601066,
+            "p99": 0.9811301259420773,
+            "max": 1.4108922099011907,
+            "t_s": 26.68,
+            "at": "left_index_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 0.797886241262985,
+            "p99": 3.2702695392378787,
+            "max": 4.47806379271637,
+            "t_s": 26.98,
+            "at": "left_index_PIP"
+          }
+        },
+        "rhythm": {
+          "frames": 40,
+          "quiet_s": 0.4,
+          "longest_quiet_s": 0.4,
+          "speed_bursts_s": [],
+          "active_curl_s": 0.48,
+          "two_or_more_active_s": 0.36,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": 0.9558793960890232,
+          "four_closing_s": 0.16,
+          "four_opening_s": 0.0,
+          "opposing_curl_s": 0.0,
+          "four_same_direction_active_fraction": 0.3333333333333333
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.03486558153551063,
+            "t_s": 26.601,
+            "at": "left_pinky_PIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.00016243883625101553,
+            "t_s": 26.68,
+            "at": "left_index_PIP"
+          },
+          "pad_world_mm": {
+            "max": 0.06757877605166124,
+            "t_s": 26.601,
+            "at": "pinky"
+          },
+          "pad_palm_mm": {
+            "max": 0.07173762836346105,
+            "t_s": 26.601,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 0.00402835398060055,
+            "t_s": 26.893
+          },
+          "palm_rotation_deg": {
+            "max": 0.0018148978694366704,
+            "t_s": 26.915
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 0.6789228412747043,
+            "t_s": 26.62,
+            "at": "left_pinky_PIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.06467053518017926,
+            "t_s": 26.68,
+            "at": "left_index_PIP"
+          },
+          "pad_world_mm": {
+            "max": 1.2933091963858692,
+            "t_s": 26.62,
+            "at": "pinky"
+          },
+          "pad_palm_mm": {
+            "max": 1.380897039394605,
+            "t_s": 26.62,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 0.080499962560439,
+            "t_s": 26.9
+          },
+          "palm_rotation_deg": {
+            "max": 0.036240658139613795,
+            "t_s": 26.9
+          }
+        }
+      }
+    },
+    "withdraw": {
+      "start_s": 28.2,
+      "end_s": 32.0,
+      "right": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.17326007037036342,
+            "p99": 0.7551400024805303,
+            "max": 1.428782134544726,
+            "t_s": 28.351,
+            "at": "right_thumb_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 1.0016922180712267,
+            "p99": 4.311228128790539,
+            "max": 13.557945892903046,
+            "t_s": 29.16,
+            "at": "right_thumb_CMC_AA"
+          },
+          "jerk_rad_s3": {
+            "rms": 29.380468157483865,
+            "p99": 112.18286244114717,
+            "max": 620.9453330997816,
+            "t_s": 29.123,
+            "at": "right_thumb_CMC_AA"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.17327326597813333,
+            "p99": 0.7526933721631905,
+            "max": 1.4088886002354417,
+            "t_s": 28.357,
+            "at": "right_thumb_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 0.9548953531890105,
+            "p99": 4.214315460724713,
+            "max": 10.802264945666828,
+            "t_s": 28.302,
+            "at": "right_thumb_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 17.73052876043575,
+            "p99": 88.36282856249653,
+            "max": 370.0816709690038,
+            "t_s": 28.201,
+            "at": "right_thumb_IP"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.17291198018339046,
+            "p99": 0.7529140952200015,
+            "max": 1.3722755328417546,
+            "t_s": 28.34,
+            "at": "right_thumb_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 0.9440119827996,
+            "p99": 4.143648411313816,
+            "max": 9.54719441579415,
+            "t_s": 28.32,
+            "at": "right_thumb_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 15.52495641941724,
+            "p99": 75.79591152104629,
+            "max": 271.2644114241649,
+            "t_s": 28.34,
+            "at": "right_thumb_MCP_FE"
+          }
+        },
+        "rhythm": {
+          "frames": 95,
+          "quiet_s": 0.08,
+          "longest_quiet_s": 0.08,
+          "speed_bursts_s": [
+            28.34,
+            29.54
+          ],
+          "active_curl_s": 2.36,
+          "two_or_more_active_s": 2.0,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": 0.9582284200161285,
+          "four_closing_s": 0.56,
+          "four_opening_s": 0.68,
+          "opposing_curl_s": 0.08,
+          "four_same_direction_active_fraction": 0.5254237288135594
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.16372637230621148,
+            "t_s": 28.351,
+            "at": "right_thumb_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.0015536261570601457,
+            "t_s": 29.16,
+            "at": "right_thumb_CMC_AA"
+          },
+          "pad_world_mm": {
+            "max": 0.7668512620348414,
+            "t_s": 29.249,
+            "at": "ring"
+          },
+          "pad_palm_mm": {
+            "max": 0.2342258863206552,
+            "t_s": 28.349,
+            "at": "thumb"
+          },
+          "palm_world_mm": {
+            "max": 0.6542030290578874,
+            "t_s": 29.221
+          },
+          "palm_rotation_deg": {
+            "max": 0.23902444919370872,
+            "t_s": 28.381
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 3.1450238544359492,
+            "t_s": 28.34,
+            "at": "right_thumb_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.437611156972698,
+            "t_s": 28.32,
+            "at": "right_thumb_MCP_FE"
+          },
+          "pad_world_mm": {
+            "max": 15.187378531102032,
+            "t_s": 29.26,
+            "at": "ring"
+          },
+          "pad_palm_mm": {
+            "max": 4.562000539602187,
+            "t_s": 28.34,
+            "at": "thumb"
+          },
+          "palm_world_mm": {
+            "max": 13.062234458545722,
+            "t_s": 29.22
+          },
+          "palm_rotation_deg": {
+            "max": 4.742010451613644,
+            "t_s": 28.38
+          }
+        }
+      },
+      "left": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.03414704826248514,
+            "p99": 0.10769533979005765,
+            "max": 0.11812762067620053,
+            "t_s": 29.261,
+            "at": "left_pinky_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 0.052486803966441876,
+            "p99": 0.13764293643109277,
+            "max": 0.4315167492219274,
+            "t_s": 31.958,
+            "at": "left_pinky_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 0.4545969331683786,
+            "p99": 1.2736973736132877,
+            "max": 10.813545350818465,
+            "t_s": 31.997,
+            "at": "left_pinky_PIP"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.034146979973522985,
+            "p99": 0.10769533705027758,
+            "max": 0.11812761219504031,
+            "t_s": 29.261,
+            "at": "left_pinky_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 0.05230928335993717,
+            "p99": 0.13735241419177147,
+            "max": 0.4415629251963704,
+            "t_s": 31.936,
+            "at": "left_pinky_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 0.356857342608659,
+            "p99": 1.2291255675756037,
+            "max": 8.474156321103266,
+            "t_s": 31.977,
+            "at": "left_pinky_PIP"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.03414172891648961,
+            "p99": 0.10697233606461999,
+            "max": 0.11810762710412481,
+            "t_s": 29.26,
+            "at": "left_pinky_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 0.05214263874358871,
+            "p99": 0.13711638293070413,
+            "max": 0.39079289405496986,
+            "t_s": 31.92,
+            "at": "left_pinky_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 0.19525752782839975,
+            "p99": 0.5411614715052244,
+            "max": 3.123390289776901,
+            "t_s": 31.9,
+            "at": "left_pinky_PIP"
+          }
+        },
+        "rhythm": {
+          "frames": 95,
+          "quiet_s": 0.6,
+          "longest_quiet_s": 0.52,
+          "speed_bursts_s": [],
+          "active_curl_s": 0.0,
+          "two_or_more_active_s": 0.0,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": null,
+          "four_closing_s": 0.0,
+          "four_opening_s": 0.0,
+          "opposing_curl_s": 0.0,
+          "four_same_direction_active_fraction": null
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.01353642821733722,
+            "t_s": 29.261,
+            "at": "left_pinky_PIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 4.944817703924318e-05,
+            "t_s": 31.958,
+            "at": "left_pinky_PIP"
+          },
+          "pad_world_mm": {
+            "max": 0.02581571032198202,
+            "t_s": 29.247,
+            "at": "pinky"
+          },
+          "pad_palm_mm": {
+            "max": 0.025815917962195813,
+            "t_s": 29.247,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 1.415680404735554e-05,
+            "t_s": 28.201
+          },
+          "palm_rotation_deg": {
+            "max": 7.443026089337888e-06,
+            "t_s": 28.201
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 0.27068274245485124,
+            "t_s": 29.26,
+            "at": "left_pinky_PIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.017912626794442315,
+            "t_s": 31.92,
+            "at": "left_pinky_PIP"
+          },
+          "pad_world_mm": {
+            "max": 0.5161320576788313,
+            "t_s": 29.26,
+            "at": "pinky"
+          },
+          "pad_palm_mm": {
+            "max": 0.5161359832912786,
+            "t_s": 29.26,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 0.0002354202021908292,
+            "t_s": 28.22
+          },
+          "palm_rotation_deg": {
+            "max": 0.00012716355875615925,
+            "t_s": 28.22
+          }
+        }
+      }
+    },
+    "transfer_1": {
+      "start_s": 5.884,
+      "end_s": 6.678,
+      "right": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.19840399018037494,
+            "p99": 0.564225143826534,
+            "max": 0.6006449061192742,
+            "t_s": 6.677,
+            "at": "right_thumb_MCP_AA"
+          },
+          "accel_rad_s2": {
+            "rms": 1.3001030999917584,
+            "p99": 4.946095479180651,
+            "max": 11.273131613309673,
+            "t_s": 6.438,
+            "at": "right_index_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 256.31597900772186,
+            "p99": 1175.269226737913,
+            "max": 3823.281881767948,
+            "t_s": 6.435,
+            "at": "right_index_PIP"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.19834496631154885,
+            "p99": 0.5635911425287533,
+            "max": 0.6015496198061021,
+            "t_s": 6.677,
+            "at": "right_thumb_MCP_AA"
+          },
+          "accel_rad_s2": {
+            "rms": 1.0126941930737565,
+            "p99": 3.8749842180884495,
+            "max": 5.033944392884848,
+            "t_s": 6.066,
+            "at": "right_index_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 20.294625942250317,
+            "p99": 80.22554402638274,
+            "max": 162.5345291203506,
+            "t_s": 6.091,
+            "at": "right_thumb_CMC_AA"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.19818310705988643,
+            "p99": 0.5549233643527762,
+            "max": 0.5910262303180043,
+            "t_s": 6.66,
+            "at": "right_thumb_MCP_AA"
+          },
+          "accel_rad_s2": {
+            "rms": 0.9732157887770783,
+            "p99": 3.366749050430219,
+            "max": 4.774449567895058,
+            "t_s": 6.44,
+            "at": "right_thumb_MCP_AA"
+          },
+          "jerk_rad_s3": {
+            "rms": 17.695083654907634,
+            "p99": 65.39882552427521,
+            "max": 130.32217108908645,
+            "t_s": 6.1,
+            "at": "right_thumb_CMC_AA"
+          }
+        },
+        "rhythm": {
+          "frames": 20,
+          "quiet_s": 0.0,
+          "longest_quiet_s": 0.0,
+          "speed_bursts_s": [
+            5.94
+          ],
+          "active_curl_s": 0.8,
+          "two_or_more_active_s": 0.4,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": 0.6612453185496927,
+          "four_closing_s": 0.0,
+          "four_opening_s": 0.0,
+          "opposing_curl_s": 0.08,
+          "four_same_direction_active_fraction": 0.0
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.06882883621333194,
+            "t_s": 6.677,
+            "at": "right_thumb_MCP_AA"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.001291805726676298,
+            "t_s": 6.438,
+            "at": "right_index_PIP"
+          },
+          "pad_world_mm": {
+            "max": 0.5778602874522689,
+            "t_s": 5.941,
+            "at": "thumb"
+          },
+          "pad_palm_mm": {
+            "max": 0.12946567313466661,
+            "t_s": 5.971,
+            "at": "ring"
+          },
+          "palm_world_mm": {
+            "max": 0.38712807056736614,
+            "t_s": 6.195
+          },
+          "palm_rotation_deg": {
+            "max": 0.13334844233025367,
+            "t_s": 5.901
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 1.3545323431499434,
+            "t_s": 6.66,
+            "at": "right_thumb_MCP_AA"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.2188446477907571,
+            "t_s": 6.44,
+            "at": "right_thumb_MCP_AA"
+          },
+          "pad_world_mm": {
+            "max": 11.524919300562127,
+            "t_s": 5.94,
+            "at": "thumb"
+          },
+          "pad_palm_mm": {
+            "max": 2.581226621453851,
+            "t_s": 5.98,
+            "at": "ring"
+          },
+          "palm_world_mm": {
+            "max": 7.715357472904731,
+            "t_s": 6.22
+          },
+          "palm_rotation_deg": {
+            "max": 2.6357951024742605,
+            "t_s": 5.9
+          }
+        }
+      },
+      "left": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.8469131399998493,
+            "p99": 2.9676370206416074,
+            "max": 3.2511622680247987,
+            "t_s": 6.283,
+            "at": "left_ring_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 6.845056771539498,
+            "p99": 23.39096668644542,
+            "max": 50.103819460939334,
+            "t_s": 6.44,
+            "at": "left_index_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 266.57893946460035,
+            "p99": 1257.9835971476828,
+            "max": 2826.864404441298,
+            "t_s": 6.433,
+            "at": "left_thumb_IP"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.8462795698112023,
+            "p99": 2.957520757673826,
+            "max": 3.2520541921743638,
+            "t_s": 6.283,
+            "at": "left_ring_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 6.5244394132661085,
+            "p99": 21.557652384766975,
+            "max": 36.33618635140445,
+            "t_s": 6.438,
+            "at": "left_index_DIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 144.65202913221373,
+            "p99": 660.2184357412493,
+            "max": 1313.17131747688,
+            "t_s": 6.473,
+            "at": "left_index_PIP"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.8426318169636746,
+            "p99": 2.9257326071287015,
+            "max": 3.2257632280063855,
+            "t_s": 6.3,
+            "at": "left_ring_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 6.41577827605778,
+            "p99": 21.076627944800588,
+            "max": 35.40479908079,
+            "t_s": 6.44,
+            "at": "left_index_DIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 124.49146706017982,
+            "p99": 563.4934416071554,
+            "max": 910.9669850102548,
+            "t_s": 6.46,
+            "at": "left_index_PIP"
+          }
+        },
+        "rhythm": {
+          "frames": 20,
+          "quiet_s": 0.0,
+          "longest_quiet_s": 0.0,
+          "speed_bursts_s": [
+            6.06,
+            6.3
+          ],
+          "active_curl_s": 0.8,
+          "two_or_more_active_s": 0.8,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 1,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": 0.7448553603067547,
+          "four_closing_s": 0.0,
+          "four_opening_s": 0.12,
+          "opposing_curl_s": 0.64,
+          "four_same_direction_active_fraction": 0.15
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.37255575294000304,
+            "t_s": 6.283,
+            "at": "left_ring_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.0057414747851945265,
+            "t_s": 6.44,
+            "at": "left_index_PIP"
+          },
+          "pad_world_mm": {
+            "max": 0.7871393586018928,
+            "t_s": 6.611,
+            "at": "pinky"
+          },
+          "pad_palm_mm": {
+            "max": 0.4420806588921745,
+            "t_s": 6.471,
+            "at": "middle"
+          },
+          "palm_world_mm": {
+            "max": 0.72668707573493,
+            "t_s": 6.629
+          },
+          "palm_rotation_deg": {
+            "max": 0.2532025167276882,
+            "t_s": 6.677
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 7.392904746930503,
+            "t_s": 6.3,
+            "at": "left_ring_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 1.622836449470339,
+            "t_s": 6.44,
+            "at": "left_index_DIP"
+          },
+          "pad_world_mm": {
+            "max": 15.067953040192716,
+            "t_s": 6.62,
+            "at": "pinky"
+          },
+          "pad_palm_mm": {
+            "max": 8.124263150661722,
+            "t_s": 6.46,
+            "at": "middle"
+          },
+          "palm_world_mm": {
+            "max": 14.178598971403442,
+            "t_s": 6.62
+          },
+          "palm_rotation_deg": {
+            "max": 4.781155994497101,
+            "t_s": 6.66
+          }
+        }
+      }
+    },
+    "transfer_2": {
+      "start_s": 7.688,
+      "end_s": 8.442,
+      "right": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.4139628864212694,
+            "p99": 1.5869858124978728,
+            "max": 1.9683635550670764,
+            "t_s": 8.351,
+            "at": "right_thumb_CMC_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 3.519956245090293,
+            "p99": 11.257940769325842,
+            "max": 18.052179088595686,
+            "t_s": 8.238,
+            "at": "right_index_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 165.09869061753398,
+            "p99": 668.873901165378,
+            "max": 3310.6048416484123,
+            "t_s": 8.251,
+            "at": "right_middle_PIP"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.4139096387914369,
+            "p99": 1.5838138009361151,
+            "max": 1.9664996537864243,
+            "t_s": 8.351,
+            "at": "right_thumb_CMC_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 3.4607832526609505,
+            "p99": 11.264253652214501,
+            "max": 14.704577925989115,
+            "t_s": 8.27,
+            "at": "right_thumb_CMC_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 51.68178173232809,
+            "p99": 210.78659518711225,
+            "max": 329.76339069124003,
+            "t_s": 8.227,
+            "at": "right_middle_MCP_FE"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.4139332037545444,
+            "p99": 1.5590602837200567,
+            "max": 1.9430029602867882,
+            "t_s": 8.34,
+            "at": "right_thumb_CMC_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 3.442828327993249,
+            "p99": 11.595688059692737,
+            "max": 13.740492087434067,
+            "t_s": 8.28,
+            "at": "right_thumb_CMC_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 47.217193802190046,
+            "p99": 175.6433880791896,
+            "max": 265.1043902233662,
+            "t_s": 8.3,
+            "at": "right_middle_MCP_FE"
+          }
+        },
+        "rhythm": {
+          "frames": 19,
+          "quiet_s": 0.0,
+          "longest_quiet_s": 0.0,
+          "speed_bursts_s": [
+            8.02,
+            8.34
+          ],
+          "active_curl_s": 0.72,
+          "two_or_more_active_s": 0.48,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": null,
+          "four_closing_s": 0.0,
+          "four_opening_s": 0.0,
+          "opposing_curl_s": 0.08,
+          "four_same_direction_active_fraction": 0.0
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.22555784850542016,
+            "t_s": 8.351,
+            "at": "right_thumb_CMC_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.0020686273455817077,
+            "t_s": 8.238,
+            "at": "right_index_PIP"
+          },
+          "pad_world_mm": {
+            "max": 0.4114798731919716,
+            "t_s": 7.689,
+            "at": "ring"
+          },
+          "pad_palm_mm": {
+            "max": 0.20945447885318003,
+            "t_s": 8.361,
+            "at": "thumb"
+          },
+          "palm_world_mm": {
+            "max": 0.19053145486329187,
+            "t_s": 7.689
+          },
+          "palm_rotation_deg": {
+            "max": 0.15064271572948085,
+            "t_s": 7.689
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 4.453034768234323,
+            "t_s": 8.34,
+            "at": "right_thumb_CMC_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.6298177640342997,
+            "t_s": 8.28,
+            "at": "right_thumb_CMC_FE"
+          },
+          "pad_world_mm": {
+            "max": 8.016811348297008,
+            "t_s": 7.7,
+            "at": "ring"
+          },
+          "pad_palm_mm": {
+            "max": 4.133141851779376,
+            "t_s": 8.38,
+            "at": "thumb"
+          },
+          "palm_world_mm": {
+            "max": 3.7851553703519567,
+            "t_s": 7.7
+          },
+          "palm_rotation_deg": {
+            "max": 2.9300906132047815,
+            "t_s": 7.7
+          }
+        }
+      },
+      "left": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.26328628285172556,
+            "p99": 1.1479937171879826,
+            "max": 1.7541370079143803,
+            "t_s": 7.689,
+            "at": "left_index_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 2.3088800696991547,
+            "p99": 9.00890237510675,
+            "max": 15.078339643967432,
+            "t_s": 7.76,
+            "at": "left_thumb_MCP_AA"
+          },
+          "jerk_rad_s3": {
+            "rms": 173.0915754387484,
+            "p99": 760.7760826662347,
+            "max": 3946.1770744986247,
+            "t_s": 7.795,
+            "at": "left_index_PIP"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.2632252733800618,
+            "p99": 1.1456943631609386,
+            "max": 1.758503460209393,
+            "t_s": 7.689,
+            "at": "left_index_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 2.2305233064055225,
+            "p99": 9.005298364662123,
+            "max": 12.935508553649221,
+            "t_s": 7.758,
+            "at": "left_thumb_MCP_AA"
+          },
+          "jerk_rad_s3": {
+            "rms": 32.716972607822505,
+            "p99": 126.43686547783578,
+            "max": 192.28356920933388,
+            "t_s": 7.855,
+            "at": "left_thumb_MCP_AA"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.2703929441855441,
+            "p99": 1.1369562730934146,
+            "max": 1.686645633273287,
+            "t_s": 7.7,
+            "at": "left_index_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 2.1291943484726725,
+            "p99": 8.123899847136768,
+            "max": 12.8268022721615,
+            "t_s": 7.76,
+            "at": "left_thumb_MCP_AA"
+          },
+          "jerk_rad_s3": {
+            "rms": 28.809283296148426,
+            "p99": 118.59979040563454,
+            "max": 170.64627204566247,
+            "t_s": 7.86,
+            "at": "left_thumb_MCP_AA"
+          }
+        },
+        "rhythm": {
+          "frames": 19,
+          "quiet_s": 0.0,
+          "longest_quiet_s": 0.0,
+          "speed_bursts_s": [],
+          "active_curl_s": 0.36,
+          "two_or_more_active_s": 0.32,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": -0.4969646033803036,
+          "four_closing_s": 0.0,
+          "four_opening_s": 0.0,
+          "opposing_curl_s": 0.16,
+          "four_same_direction_active_fraction": 0.0
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.20100929448240054,
+            "t_s": 7.689,
+            "at": "left_index_PIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.0017278504473282523,
+            "t_s": 7.76,
+            "at": "left_thumb_MCP_AA"
+          },
+          "pad_world_mm": {
+            "max": 0.4193842899318569,
+            "t_s": 7.689,
+            "at": "ring"
+          },
+          "pad_palm_mm": {
+            "max": 0.23759877543943167,
+            "t_s": 7.689,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 0.46236367436937004,
+            "t_s": 7.689
+          },
+          "palm_rotation_deg": {
+            "max": 0.12970792712179735,
+            "t_s": 7.689
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 3.8655070528291744,
+            "t_s": 7.7,
+            "at": "left_index_PIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.5879373078749349,
+            "t_s": 7.76,
+            "at": "left_thumb_MCP_AA"
+          },
+          "pad_world_mm": {
+            "max": 7.22253209155975,
+            "t_s": 7.7,
+            "at": "ring"
+          },
+          "pad_palm_mm": {
+            "max": 4.535419916706307,
+            "t_s": 7.7,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 8.048123638431077,
+            "t_s": 7.7
+          },
+          "palm_rotation_deg": {
+            "max": 2.300594219808693,
+            "t_s": 7.7
+          }
+        }
+      }
+    },
+    "transfer_3": {
+      "start_s": 9.802,
+      "end_s": 10.68,
+      "right": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.23436241259558893,
+            "p99": 0.8155452513709935,
+            "max": 0.9298180638522419,
+            "t_s": 9.973,
+            "at": "right_pinky_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 1.4051175497451935,
+            "p99": 5.238979503333808,
+            "max": 12.172447633851391,
+            "t_s": 9.802,
+            "at": "right_thumb_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 219.18602861186054,
+            "p99": 1032.7104161526881,
+            "max": 4035.15409672095,
+            "t_s": 9.997,
+            "at": "right_index_PIP"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.23428442803834285,
+            "p99": 0.8151816192642397,
+            "max": 0.9297538434355768,
+            "t_s": 9.973,
+            "at": "right_pinky_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 1.2475783955005966,
+            "p99": 4.813655120939031,
+            "max": 9.15578204511991,
+            "t_s": 9.802,
+            "at": "right_pinky_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 21.603484113153154,
+            "p99": 94.7697788219669,
+            "max": 158.5723178876286,
+            "t_s": 9.831,
+            "at": "right_thumb_MCP_FE"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.23385538405786446,
+            "p99": 0.7957490607808446,
+            "max": 0.927612122562415,
+            "t_s": 9.98,
+            "at": "right_pinky_MCP_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 1.0893412771593125,
+            "p99": 3.809891894699234,
+            "max": 5.982253111079432,
+            "t_s": 9.84,
+            "at": "right_pinky_MCP_FE"
+          },
+          "jerk_rad_s3": {
+            "rms": 18.999873241773155,
+            "p99": 76.83304542342812,
+            "max": 126.56746669756184,
+            "t_s": 9.82,
+            "at": "right_thumb_MCP_FE"
+          }
+        },
+        "rhythm": {
+          "frames": 22,
+          "quiet_s": 0.0,
+          "longest_quiet_s": 0.0,
+          "speed_bursts_s": [
+            9.98
+          ],
+          "active_curl_s": 0.8,
+          "two_or_more_active_s": 0.68,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": 0.9964190134546583,
+          "four_closing_s": 0.08,
+          "four_opening_s": 0.0,
+          "opposing_curl_s": 0.12,
+          "four_same_direction_active_fraction": 0.1
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.10654930154751831,
+            "t_s": 9.973,
+            "at": "right_pinky_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.0013948597515273799,
+            "t_s": 9.802,
+            "at": "right_thumb_MCP_FE"
+          },
+          "pad_world_mm": {
+            "max": 0.5095238450650669,
+            "t_s": 9.877,
+            "at": "thumb"
+          },
+          "pad_palm_mm": {
+            "max": 0.2167687483841725,
+            "t_s": 9.967,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 0.32390381484893355,
+            "t_s": 10.403
+          },
+          "palm_rotation_deg": {
+            "max": 0.13096903471029095,
+            "t_s": 9.827
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 2.1259303859199368,
+            "t_s": 9.98,
+            "at": "right_pinky_MCP_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.2742062841950863,
+            "t_s": 9.84,
+            "at": "right_pinky_MCP_FE"
+          },
+          "pad_world_mm": {
+            "max": 10.090446000577897,
+            "t_s": 9.9,
+            "at": "thumb"
+          },
+          "pad_palm_mm": {
+            "max": 4.319988189457118,
+            "t_s": 9.98,
+            "at": "pinky"
+          },
+          "palm_world_mm": {
+            "max": 6.465053540861253,
+            "t_s": 10.38
+          },
+          "palm_rotation_deg": {
+            "max": 2.560338433042967,
+            "t_s": 9.82
+          }
+        }
+      },
+      "left": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.7660229139479331,
+            "p99": 2.579629716656651,
+            "max": 3.58293696203299,
+            "t_s": 10.469,
+            "at": "left_index_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 6.39870159590563,
+            "p99": 22.617447885531526,
+            "max": 61.581091463119854,
+            "t_s": 10.44,
+            "at": "left_index_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 266.7100677230561,
+            "p99": 1140.7776407436868,
+            "max": 3632.3347707631347,
+            "t_s": 10.433,
+            "at": "left_middle_MCP_AA"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.765275098689518,
+            "p99": 2.580307768970796,
+            "max": 3.45777995217017,
+            "t_s": 10.475,
+            "at": "left_index_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 6.031350664394197,
+            "p99": 21.25681918855433,
+            "max": 38.90898254749197,
+            "t_s": 10.438,
+            "at": "left_index_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 152.19487777225467,
+            "p99": 646.5436529089492,
+            "max": 1498.1563458693613,
+            "t_s": 10.471,
+            "at": "left_index_PIP"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.7623308792358572,
+            "p99": 2.5307840834343405,
+            "max": 3.3328040056923776,
+            "t_s": 10.46,
+            "at": "left_index_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 5.870764663870761,
+            "p99": 19.98658744353582,
+            "max": 38.006081320720796,
+            "t_s": 10.44,
+            "at": "left_index_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 127.69842035990288,
+            "p99": 555.4176039202252,
+            "max": 1142.3093356066372,
+            "t_s": 10.46,
+            "at": "left_index_PIP"
+          }
+        },
+        "rhythm": {
+          "frames": 22,
+          "quiet_s": 0.0,
+          "longest_quiet_s": 0.0,
+          "speed_bursts_s": [
+            10.02,
+            10.26,
+            10.46
+          ],
+          "active_curl_s": 0.88,
+          "two_or_more_active_s": 0.88,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": 0.05489188519890723,
+          "four_closing_s": 0.0,
+          "four_opening_s": 0.24,
+          "opposing_curl_s": 0.52,
+          "four_same_direction_active_fraction": 0.2727272727272727
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.4105743323718304,
+            "t_s": 10.469,
+            "at": "left_index_PIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.007056673277291742,
+            "t_s": 10.44,
+            "at": "left_index_PIP"
+          },
+          "pad_world_mm": {
+            "max": 0.7008144727987898,
+            "t_s": 10.415,
+            "at": "pinky"
+          },
+          "pad_palm_mm": {
+            "max": 0.47738576261261456,
+            "t_s": 10.475,
+            "at": "middle"
+          },
+          "palm_world_mm": {
+            "max": 0.6783818228261177,
+            "t_s": 10.661
+          },
+          "palm_rotation_deg": {
+            "max": 0.2477541696136292,
+            "t_s": 10.671
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 7.638224138818721,
+            "t_s": 10.46,
+            "at": "left_index_PIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 1.7420704444066362,
+            "t_s": 10.44,
+            "at": "left_index_PIP"
+          },
+          "pad_world_mm": {
+            "max": 13.654847354151595,
+            "t_s": 10.42,
+            "at": "pinky"
+          },
+          "pad_palm_mm": {
+            "max": 8.579431534442204,
+            "t_s": 10.46,
+            "at": "middle"
+          },
+          "palm_world_mm": {
+            "max": 13.484663299026414,
+            "t_s": 10.66
+          },
+          "palm_rotation_deg": {
+            "max": 4.915945999493507,
+            "t_s": 10.66
+          }
+        }
+      }
+    },
+    "transfer_4": {
+      "start_s": 11.714,
+      "end_s": 12.5,
+      "right": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.421654738630417,
+            "p99": 1.688316704763823,
+            "max": 1.9919138576572348,
+            "t_s": 12.381,
+            "at": "right_thumb_CMC_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 3.1271921200505535,
+            "p99": 11.33440151053903,
+            "max": 21.21373515517888,
+            "t_s": 12.274,
+            "at": "right_index_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 207.98198625745493,
+            "p99": 921.165923001981,
+            "max": 2584.1814660712557,
+            "t_s": 12.285,
+            "at": "right_middle_PIP"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.4215464881023677,
+            "p99": 1.687601164839679,
+            "max": 1.9570306148512517,
+            "t_s": 12.381,
+            "at": "right_thumb_CMC_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 3.022622618650699,
+            "p99": 10.83474215765321,
+            "max": 15.322712751869583,
+            "t_s": 12.28,
+            "at": "right_index_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 47.782184662624346,
+            "p99": 198.39766512569332,
+            "max": 286.91787892776154,
+            "t_s": 12.321,
+            "at": "right_index_PIP"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.4192016571903943,
+            "p99": 1.7093708866995807,
+            "max": 1.9658511157898684,
+            "t_s": 12.38,
+            "at": "right_thumb_CMC_FE"
+          },
+          "accel_rad_s2": {
+            "rms": 2.944823785548142,
+            "p99": 10.491721858752374,
+            "max": 14.909188636388002,
+            "t_s": 12.28,
+            "at": "right_index_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 45.10565371011895,
+            "p99": 188.61820744937427,
+            "max": 260.5862837792919,
+            "t_s": 12.38,
+            "at": "right_thumb_CMC_FE"
+          }
+        },
+        "rhythm": {
+          "frames": 19,
+          "quiet_s": 0.0,
+          "longest_quiet_s": 0.0,
+          "speed_bursts_s": [
+            11.78,
+            12.38
+          ],
+          "active_curl_s": 0.72,
+          "two_or_more_active_s": 0.32,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": null,
+          "four_closing_s": 0.0,
+          "four_opening_s": 0.0,
+          "opposing_curl_s": 0.12,
+          "four_same_direction_active_fraction": 0.0
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.22825651439476435,
+            "t_s": 12.381,
+            "at": "right_thumb_CMC_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.002430914984200105,
+            "t_s": 12.274,
+            "at": "right_index_PIP"
+          },
+          "pad_world_mm": {
+            "max": 0.35529589971027387,
+            "t_s": 11.715,
+            "at": "ring"
+          },
+          "pad_palm_mm": {
+            "max": 0.20546924559911198,
+            "t_s": 12.389,
+            "at": "thumb"
+          },
+          "palm_world_mm": {
+            "max": 0.17938537595413423,
+            "t_s": 11.715
+          },
+          "palm_rotation_deg": {
+            "max": 0.12863760801874058,
+            "t_s": 11.747
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 4.505398883433727,
+            "t_s": 12.38,
+            "at": "right_thumb_CMC_FE"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.6833868678635515,
+            "t_s": 12.28,
+            "at": "right_index_PIP"
+          },
+          "pad_world_mm": {
+            "max": 7.017039124787554,
+            "t_s": 11.74,
+            "at": "ring"
+          },
+          "pad_palm_mm": {
+            "max": 3.993015210840898,
+            "t_s": 12.38,
+            "at": "thumb"
+          },
+          "palm_world_mm": {
+            "max": 3.477172322445462,
+            "t_s": 11.74
+          },
+          "palm_rotation_deg": {
+            "max": 2.566072410936465,
+            "t_s": 11.74
+          }
+        }
+      },
+      "left": {
+        "raw": {
+          "speed_rad_s": {
+            "rms": 0.31613215385274956,
+            "p99": 1.0920012052804842,
+            "max": 1.8249238450207539,
+            "t_s": 11.715,
+            "at": "left_index_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 2.396228705252111,
+            "p99": 9.905316360549529,
+            "max": 13.174591265797952,
+            "t_s": 12.278,
+            "at": "left_middle_PIP"
+          },
+          "jerk_rad_s3": {
+            "rms": 189.27467972439507,
+            "p99": 779.6944424223731,
+            "max": 3626.1414618141143,
+            "t_s": 12.281,
+            "at": "left_middle_PIP"
+          }
+        },
+        "filtered": {
+          "speed_rad_s": {
+            "rms": 0.3159471683211904,
+            "p99": 1.0944796078696555,
+            "max": 1.8274300719870462,
+            "t_s": 11.715,
+            "at": "left_index_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 2.298557529797219,
+            "p99": 9.466100273912751,
+            "max": 10.357419350535968,
+            "t_s": 11.766,
+            "at": "left_thumb_MCP_AA"
+          },
+          "jerk_rad_s3": {
+            "rms": 33.8515264455558,
+            "p99": 127.5092528202347,
+            "max": 230.3005598724983,
+            "t_s": 11.775,
+            "at": "left_thumb_MCP_FE"
+          }
+        },
+        "visible": {
+          "speed_rad_s": {
+            "rms": 0.30926781078712223,
+            "p99": 1.0407623469292875,
+            "max": 1.640257658835359,
+            "t_s": 11.74,
+            "at": "left_index_PIP"
+          },
+          "accel_rad_s2": {
+            "rms": 2.2704012789734596,
+            "p99": 9.237632870105514,
+            "max": 10.07998245394803,
+            "t_s": 11.76,
+            "at": "left_thumb_MCP_AA"
+          },
+          "jerk_rad_s3": {
+            "rms": 30.211260344109224,
+            "p99": 102.7975232282504,
+            "max": 214.38085925765648,
+            "t_s": 11.78,
+            "at": "left_thumb_MCP_FE"
+          }
+        },
+        "rhythm": {
+          "frames": 19,
+          "quiet_s": 0.0,
+          "longest_quiet_s": 0.0,
+          "speed_bursts_s": [],
+          "active_curl_s": 0.76,
+          "two_or_more_active_s": 0.4,
+          "fast_reversals_by_finger": {
+            "index": 0,
+            "middle": 0,
+            "ring": 0,
+            "pinky": 0
+          },
+          "active_ring_pinky_cosine": 0.21555807239310623,
+          "four_closing_s": 0.0,
+          "four_opening_s": 0.0,
+          "opposing_curl_s": 0.24,
+          "four_same_direction_active_fraction": 0.0
+        },
+        "jump_2ms": {
+          "joint_deg": {
+            "max": 0.20912086850495107,
+            "t_s": 11.715,
+            "at": "left_index_PIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.0015096969526802793,
+            "t_s": 12.278,
+            "at": "left_middle_PIP"
+          },
+          "pad_world_mm": {
+            "max": 0.37539012957930223,
+            "t_s": 11.715,
+            "at": "ring"
+          },
+          "pad_palm_mm": {
+            "max": 0.16947480579110555,
+            "t_s": 11.897,
+            "at": "thumb"
+          },
+          "palm_world_mm": {
+            "max": 0.444932650200443,
+            "t_s": 11.715
+          },
+          "palm_rotation_deg": {
+            "max": 0.12069449010253293,
+            "t_s": 11.715
+          }
+        },
+        "jump_40ms": {
+          "joint_deg": {
+            "max": 3.7591936466110134,
+            "t_s": 11.74,
+            "at": "left_index_PIP"
+          },
+          "joint_midpoint_error_deg": {
+            "max": 0.46203236174171586,
+            "t_s": 11.76,
+            "at": "left_thumb_MCP_AA"
+          },
+          "pad_world_mm": {
+            "max": 5.864086808808313,
+            "t_s": 11.82,
+            "at": "index"
+          },
+          "pad_palm_mm": {
+            "max": 3.3572823038549724,
+            "t_s": 11.9,
+            "at": "thumb"
+          },
+          "palm_world_mm": {
+            "max": 7.412979238481376,
+            "t_s": 11.74
+          },
+          "palm_rotation_deg": {
+            "max": 2.099362732107055,
+            "t_s": 11.74
+          }
+        }
+      }
+    }
+  }
+}
+

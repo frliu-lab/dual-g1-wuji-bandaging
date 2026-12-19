@@ -42,9 +42,14 @@ def write(key,r):
     (work/(key+'.json')).write_text(json.dumps(r,indent=2,allow_nan=False))
 def read(key):
     return json.loads((work/(key+'.json')).read_text())
+def standard(path):
+    # Subframe nodes are read and checked independently by axis_mesh.
+    with np.load(path) as data:
+        return {k:data[k] for k in data if k not in ('fine_nodes','fine_rows')}
+
 def validate(key,task=True,hands=True,visual=True):
     path=work/(key+'.npz')
-    z=dict(np.load(path))
+    z=standard(path)
     assert len(z['t'])==16001 and int(z['checked_steps'])==round(32.12/float(z['dt']))+1
     signature=digest(path)
     if task:
@@ -75,7 +80,7 @@ def compare(keys):
     dex_report.folder=work
     x,y=keys
     paths=[work/(k+'.npz') for k in keys]
-    a,b=[dict(np.load(p)) for p in paths]
+    a,b=[standard(p) for p in paths]
     assert float(a['dt'])==.0005 and float(b['dt'])==.00025
     reports=[read(k+'_audit') for k in keys]
     configs=[{k:v for k,v in r['config'].items() if k!='dt'} for r in reports]

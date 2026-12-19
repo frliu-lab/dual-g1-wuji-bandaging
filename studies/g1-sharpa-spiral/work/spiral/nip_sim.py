@@ -157,7 +157,11 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             nom+=CubicSpline(v['t'],v['dq'],bc_type='clamped')(np.clip(times+pre,0.,32.))
     if not do_press:nom[times>=19.24,:29]=nom[np.searchsorted(times,19.24)-1,:29]
     from winding_support import TransferSupport
+    dense_pads=params.pop('dense_pads',False)
     support_loop=TransferSupport(params)
+    slip_log=[]
+    dense_web=[]
+    dense_rows=[]
     drive=Drive(dt,nom,**params)
     skip=round(.04/dt)
     ik=ikpath(nom[warm::skip])
@@ -321,8 +325,7 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
                 more=receive*smooth5((time_s-6.24)/.115)*smooth5((6.90+support_loop.extend_trim-time_s)/(.20+support_loop.extend_trim))
                 cmd[5]+=more;cmd[4]-=more*.45
             correction=-cmd[:,None]*normal
-            if time_s>5.1:
-                support_loop.guide(correction,A,normal)
+            support_loop.guide(correction,A,normal)
             if landing:
                 # Lead the final position by the measured settling error.
                 # All three pad targets translate together. Neither the
@@ -407,6 +410,11 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
         # Orthotropic Coulomb friction, with sliding along the winding direction.
         friction=np.column_stack((mu*fn,fn*(.65 if time_s<-1.8 or seam>0 else brake/6)))
         factor=np.minimum(1.,friction/np.maximum(abs(ft),1.e-9))
+        if 0.<=time_s<7.96:
+            # Accumulate relative motion along the axis only, at actual contact.
+            # Do not confuse the required payout speed with unwanted pad slip.
+            sat=(factor[:,0]<.999)&(fn>.5)
+            slip_log.append((np.abs(tang[:,0])*sat*(dt*1000.),sat*dt*1000.))
         ft*=factor;shear*=factor
         forces=-fn[:,None]*N+ft[:,0,None]*A+ft[:,1,None]*U
         # Filtered and quantized normal force at each simulated fingertip
@@ -516,6 +524,19 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
                 nr=strip.rows
             sheets.append(xx.copy());bonds.append(bb.astype('i'));rows.append(nr);diag.append(aux)
             pressure.append((contact,lib.anchored() if strip is not None else 0))
+        if dense_pads and j>=warm and (j-warm)%round(.002/dt)==0:
+            # Keep the four missing intermediate snapshots per 10 ms,
+            # including the cuts and both releases. No interpolated geometry.
+            frame_no=(j-warm)//round(.002/dt)
+            if frame_no%5:
+                if strip is not None:panel,_=strip.read()
+                else:
+                    panel=np.zeros((2,11,3))
+                    panel[:]=X-.027*unit(np.cross(A,front))+.0118*np.arange(-5,6)[:,None]*A
+                    panel[0]-=.0105*back
+                count=strip.rows if strip is not None else 1
+                dense_web.append(panel[:count+1].copy())
+                dense_rows.append(count)
         stand=0.
         if X[2]<table+.079:
             a1=unit(front-A*(A@front))
@@ -581,7 +602,9 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
              min_pinch=minhold,weak_at=weak_at,max_load=peak_load,tension_low=min_tension,tension_high=max_tension)
     if fouls:print(len(fouls),'worst',max(fouls),'first',fouls[0],'last',fouls[-1])
     z.update(finish=finish,soft_k=soft_k,twist=twist,tab=tab,hem=hem,extra=extra,probe=probe,bend=bend,inertia=inertia,adhesion=adhesion,web=np.array(sheets),bonds=np.array(bonds),rows=np.array(rows),seam=seam,diag=np.array(diag))
-    z.update(support_loop.export())
+    z.update(support_loop.export(),slip_log=np.asarray(slip_log),dense_pads=dense_pads)
+    if dense_pads:
+        z.update(fine_nodes=np.concatenate(dense_web),fine_rows=np.asarray(dense_rows))
     if save:np.savez_compressed(work/(save+'.npz'),**z)
     return z
 def review(z):

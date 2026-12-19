@@ -1,5 +1,7 @@
 # Video retargeting · Single G1 with two Sharpa Wave hands
 
+**Sharpa grip and release** | [三段手部慢放](../../outputs/video_retarget/feed/calm1_verified/Grip.mp4) | [32 秒完整仿真](../../outputs/video_retarget/feed/calm1_verified/G1_Sharpa_spiral.mp4) | [滑移与手指检查](AXIAL_CN.md) | [Paired evidence](../../outputs/video_retarget/feed/calm1_axial.json)
+
 **Sharpa handoff · winding tension** | [第四次交接慢放](../../outputs/video_retarget/feed/braid3_verified/Handoff.mp4) | [32 秒完整仿真](../../outputs/video_retarget/feed/braid3_verified/G1_Sharpa_spiral.mp4) | [张力、抓握与步长复核](WINDING_CN.md) | [Solver-rate load samples](../../outputs/video_retarget/feed/braid3_loads.npz)
 
 **Sharpa finger motion · paired simulation passed** | [Before and after](../../outputs/video_retarget/feed/drape2_verified/Hand_changes.mp4) | [32 s full simulation](../../outputs/video_retarget/feed/drape2_verified/G1_Sharpa_spiral.mp4) | [手部动作改进与张力变化](SILK_CN.md) | [Matched measurements](../../outputs/video_retarget/feed/drape2_improvement.json)

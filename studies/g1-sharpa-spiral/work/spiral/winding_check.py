@@ -61,7 +61,7 @@ def gates(a,b):
 def verify(key):
     for name in ('drape2',key):load_pair(name)
     cases=json.loads(Path(__file__).with_name('nip_cases.json').read_text())
-    extra=TransferSupport({}).opts
+    extra=dict.fromkeys(TransferSupport.original,0.)
     require({k:v for k,v in cases[key].items() if k not in extra}==cases['drape2'],'baseline material, motion and contact')
     report=dict(case=key,configuration=cases[key],baseline='drape2',pairs=[],passed=True)
     rec=json.loads((folder/(key+'_record.json')).read_text())

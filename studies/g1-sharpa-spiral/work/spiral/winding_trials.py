@@ -23,8 +23,13 @@ def run(args):
     fn=z['fn']
     spans=np.diff(np.flatnonzero(np.diff(np.r_[False,fn.min(1)>.8,False])).reshape(-1,2),axis=1).ravel()*2
     if len(fn)<6801 or (full and len(fn)!=16001):raise RuntimeError('Incomplete simulation '+name)
+    sl=slice(2800,6780)
+    load=fn[sl]>.5
+    sliding=(z['factor'][sl][1:,:,0]<.999)&load[1:]&load[:-1]
+    displacement=(abs(np.diff(z['h'][sl],axis=0))*1000*sliding).sum(0)
+    jumps=np.degrees(np.abs(np.diff(z['q'][::20,43]))).max()
     floor=[e['sensed_min_N'] for e in grip(z)]
-    print(name,'min,at,max,q01,slip,pinch,peak,roll,ms<.05',np.round([a.min(),fs[a.argmin(),0],a.max(),np.quantile(a,.01),z['max_loaded_axial_mm'],z['min_pinch'],z['max_load'],np.max(np.linalg.norm(z['x']-z['logkey'][:,3:6],axis=1))*1000,np.sum(a<.05)*z['dt']*1000],5),'overlap',spans,'pad',np.round(floor,3),'bad',z['bad_pairs'],'stops',z['limits_hit'],'t',round(time.monotonic()-start,1),flush=True)
+    print(name,'min,at,max,q01,slip,pinch,peak,roll,ms<.05',np.round([a.min(),fs[a.argmin(),0],a.max(),np.quantile(a,.01),z['max_loaded_axial_mm'],z['min_pinch'],z['max_load'],np.max(np.linalg.norm(z['x']-z['logkey'][:,3:6],axis=1))*1000,np.sum(a<.05)*z['dt']*1000],5),'overlap',spans,'pad',np.round(floor,3),'bad',z['bad_pairs'],'stops',z['limits_hit'],'path,index,deg,raw',np.round([displacement.sum(),displacement[1],jumps,z['slip_log'][:,0,:].sum()],3),flush=True)
     return True
 
 if __name__=='__main__':
