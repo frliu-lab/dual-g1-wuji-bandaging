@@ -159,8 +159,9 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     from winding_support import TransferSupport
     dense_pads=params.pop('dense_pads',False)
     winding_review=params.pop('winding_review',None)
+    pickup_review=params.pop('pickup_review',None)
     support_loop=TransferSupport(params)
-    if support_loop.ease_place or support_loop.ease_donor or support_loop.ease_first or support_loop.thumb_margin:
+    if support_loop.ease_place or support_loop.ease_donor or support_loop.ease_first or support_loop.thumb_margin or support_loop.palm_bias or support_loop.pregrasp_ms or support_loop.reach_ms:
         from velvet_place import ease_plan
         def left_tripod(q, jacobian):
             d.qpos[qidx]=q
@@ -174,6 +175,9 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
         if support_loop.thumb_margin:
             from settle_plan import prepare
             prepare(nom,times+pre,left_tripod,support_loop)
+        if support_loop.palm_bias or support_loop.pregrasp_ms or support_loop.reach_ms:
+            from reserve_plan import prepare as reserve_space
+            reserve_space(nom,times+pre,dt,left_tripod,support_loop)
     if support_loop.ease_finish or support_loop.ease_receiver or support_loop.ease_tool:
         # Round the right-hand closing and reopening around the final press.
         # Keep all three planned pad centres and the press clock unchanged.
@@ -361,6 +365,8 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
                 cmd[5]+=more;cmd[4]-=more*.45
             correction=-cmd[:,None]*normal
             support_loop.guide(correction,A,normal)
+            if support_loop.stretch_guide:
+                correction+=support_loop.stretch_guide*radial(phi+np.pi/2)
             if landing:
                 # Lead the final position by the measured settling error.
                 # All three pad targets translate together. Neither the
@@ -629,6 +635,8 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             logkey.append(np.r_[stand,lib.loadcell() if strip else 0.,blade,targets[j]])
             rack.append(stand)
             logs.append((time_s,X.copy(),A.copy(),qact.copy(),fn.copy(),ft.copy(),tension,paid,angle,grip.copy(),penetration.copy(),h.copy(),spin,sense.copy(),factor.copy(),V.copy(),W.copy(),rotor.copy(),stretch,L))
+            if pickup_review is not None and j-warm==round(1.8/dt):
+                pickup_review(np.asarray([item[3] for item in logs]),list(fouls))
             if winding_review is not None and j-warm==round(13.6/dt):
                 winding_review(save,dt,minhold,max_slip*1000,peak_load,len(fouls),
                     np.asarray(force_stats),np.asarray(slip_log),np.asarray(release_trace),

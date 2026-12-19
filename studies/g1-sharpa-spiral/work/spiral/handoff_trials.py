@@ -31,7 +31,17 @@ def trial(args):
         r['max_third']=float((abs(z['h'][4700:5900,1]*1000+29.)*(z['fn'][4700:5900,1]>.5)).max())
         r['thumb']=float(np.rad2deg(z['q'][5150:5400,37].max()))
         r['paid']=float(z['unwound'][6055])
+        r['left_energy']=float(np.sum(np.diff(z['q'][:,36:58],3,axis=0)**2)*500**6/22)
+        r['startup']=float(np.mean(np.diff(z['q'][:101,36:58],3,axis=0)**2)**.5*500**3)
+        r['first_ix']=float((abs(z['h'][2800:4050,1]*1000+29.)*(z['fn'][2800:4050,1]>.5)).max())
+        r['pending_load']=z['ft'][1899,3:,1].tolist()
+        r['rollstart']=float(np.mean(np.diff(z['q'][1850:1951,36:58],3,axis=0)**2)**.5*500**3)
         r['at']=float(z['slip_event'][0])
+        # Screen the critical windows for actuator impacts. Never resample solver states.
+        j3=np.diff(z['q'][4800:5401,7:29],3,axis=0)*500**3
+        r['rim_trace']=np.round(np.c_[z['fn'][5270:5330,5],z['h'][5270:5330,5]*1000,z['q'][5270:5330,47]*180/np.pi,z['fn'][5270:5330,1],z['depth'][5270:5330,5]*1000,z['q'][5270:5330,45]*180/np.pi],5).tolist()
+        r['events']=[[float((i+4801.5)/500),int(abs(j3[i]).argmax())+7,float(abs(j3[i]).max())] for i in np.argsort(-(j3*j3).sum(1))[:4]]
+        r['watch']=[z['x'][np.round(np.array([6.62,7.8,8.25,9.85,10.43,10.55,11.94])*500).astype(int)].tolist(),z['axis'][np.round(np.array([6.62,7.8,8.25,9.85,10.43,10.55,11.94])*500).astype(int)].tolist()]
         r['digit']=int(z['slip_event'][1])
         r['force']=float(z['slip_event'][2])
         r['limits']=int(z['limits_hit'])

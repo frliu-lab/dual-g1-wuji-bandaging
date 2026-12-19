@@ -1,5 +1,7 @@
 # 第三次交接时右腕和手指的协调
 
+> **全程间距补充**　下文 0.0258 mm 是 10.15–10.86 秒局部结果。补查全程后，最小值在第 6.650 秒，约 0.006 mm。参见[全程复核与改进](RESERVE_CN.md)。
+
 [接卷前后四倍慢放](../../outputs/video_retarget/feed/reliefline3_verified/Grip.mp4) · [32 秒完整包扎](../../outputs/video_retarget/feed/reliefline3_verified/G1_Sharpa_spiral.mp4) · [双步长比较](../../outputs/video_retarget/feed/reliefline3_settle.json) · [复算数据](../../outputs/video_retarget/feed/reliefline3_settle.npz) · [完整任务记录](../../outputs/video_retarget/feed/reliefline3_record.json)
 
 单台 G1 配两只 Sharpa Wave，使用相同控制参数，分别以 0.50 ms 和 0.25 ms 步长从桌面取卷开始连续仿真。左手将带头压在裸前臂模型上，双手交接四次，右手拿剪刀裁断，放回剪刀和余卷后按住带尾，最后双手离开。视频使用 0.50 ms 的轨迹。

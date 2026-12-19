@@ -26,7 +26,12 @@ class TransferSupport:
            'carry_squeeze','ring_clear','middle_follow','carry_bias','index_relief','approach_load','approach_brake',
            'ease_finish','ease_donor','ease_receiver','ease_first','ease_tool',
            'catch_axis','pivot_curve','spread_wrist',
-           'thumb_margin','arm_weight','end_pin','pivot_rise','middle_retreat')
+           'thumb_margin','arm_weight','end_pin','pivot_rise','middle_retreat',
+           'pregrasp_ms','palm_bias','first_open','third_open','bias_weight','first_axis',
+           'release_shear','soft_arrival','local_thumb','lift_bias','last_bias','release_arc',
+           'release_index','first_end','middle_clearance','thumb_dip','touch_right',
+           'wrap_hold','wrap_arc','wrap_shift','pull_mm','extra_pinch','reach_ms',
+           'place_rise','place_trim')
 
     def __init__(self,params):
         self.opts={k:float(params.pop(k,0.)) for k in self.names}
@@ -39,8 +44,10 @@ class TransferSupport:
         self.shift=self.reserve=self.align=self.opening=0.
         self.log=[]
         self.extension=self.middle=self.set_open=self.level=0.
+        self.seat=0.
         self.pivot=self.ring=0.
         self.index_axis=0.
+        self.shear_relief=self.soft_touch=self.exit_arc=self.exit_index=self.open_pip=self.cushion=self.stretch_guide=0.
 
     def ramp(self,t):
         if not self.anticipate:return np.clip((t-6.79)/.20,0.,1.)
@@ -51,6 +58,14 @@ class TransferSupport:
         # Allow the index to clear the roll before the donor's axial retreat.
         # Before receiving, delay lone fingertip drag until the tripod arrives.
         u=t-4. if t>4. else t
+        # Reduce stored tangential strain before the reel starts to unwind.
+        # This redistributes pad motion only. Friction and stiffness are fixed.
+        self.shear_relief=self.release_shear*smooth((t+1.92)/.106)*smooth((-1.64-t)/.131)
+        self.exit_arc=.001*self.release_arc*smooth((t-4.883)/.101)*smooth((5.092-t)/.083)*smooth(stable[0]/.08)
+        self.open_pip=self.middle_clearance*smooth((t-4.901)/.088)*smooth((5.105-t)/.090)*smooth(stable[0]/.08)
+        self.exit_index=self.release_index*smooth((t-4.752)/.115)*smooth((5.24-t)/.11)*smooth(stable[0]/.08)
+        self.cushion=self.touch_right*.001*smooth((t-4.341)/.054)*smooth((4.486-t)/.068)
+        self.soft_touch=self.soft_arrival*.001*smooth((t-6.305)/.035)*smooth((6.402-t)/.044)
         leave=smooth((u-.755-self.start_lift)/.086)*smooth((1.06-u)/.115)
         approach=smooth((u-2.05)/.125)*smooth((2.37+self.lead_left-u)/.105)
         self.thumb_open=.001*self.thumb_float*smooth((t-3.78)/.24)*smooth((4.34-t)/.19)
@@ -78,6 +93,7 @@ class TransferSupport:
         rise=(self.pivot_rise if t>=4. else 0.) or .102
         self.pivot=.001*mm*smooth((u-.78-lag+.5*(rise-.102))/rise)*taper*ready
         self.index_axis=.001*self.catch_axis*smooth((t-4.85)/.145)*smooth((5.38-t)/.28)*ready
+        self.index_axis+=.001*self.first_axis*smooth((t-.81)/.145)*smooth(((self.first_end or 1.68)-t)/(.24 if self.first_end else .45))*ready
         # Neighbouring fingers clear the shifted rim with small MCP rotations.
         self.middle+=(self.follow_mp if t<4 else self.follow_back)*peel
         self.ring=self.ring_clear*smooth((t-4.77)/.08)*smooth((5.04-t)/.13)
@@ -123,12 +139,20 @@ class TransferSupport:
         # Once the table supports the reel, unload the tripod together.
         # Keep the middle pad from peeling off first. Clear the thumb on retreat.
         self.level=np.deg2rad(self.level_deg)*smooth((t-17.55)/.74)*smooth((18.96-t)/.28)
+        # Remove excess table preload before the fingers start to open.
+        # Translate the reference for all three pads as one, in metres.
+        self.seat=.001*smooth((t-17.55)/.74)*smooth((18.95-t)/.27)
         self.set_open=.001*self.set_clear*smooth((t-18.555)/.085)*smooth((18.89-t)/.15)
         if self.set_down and 18.38<t<18.64:
             balance=self.set_down*smooth((t-18.38)/.12)*smooth((18.64-t)/.08)
             share=min(max(0.,goal[4])*.5,balance)
             goal[4]-=share
             goal[5]+=share
+        # Add a shared motion along the deployed band. The pose correction
+        # follows the last measured tangent; it never sets the spool pose.
+        coupled=smooth((t-6.365)/.110)*smooth((6.705-t)/.170)
+        self.stretch_guide=.001*self.pull_mm*coupled
+        goal[2]+=self.extra_pinch*coupled
         if not 1.55<t<7.96:return
         # Before the last hand-back the reel accelerates as the path turns.
         # Add a temporary right-hand preload and a small tangential pad arc.
@@ -161,6 +185,11 @@ class TransferSupport:
         self.arc+=.002*(rate-self.arc/.32)
         self.arc=min(2.5,self.arc)
         self.arc_m=(self.counter*active+self.arc)*.001
+        # The last handoff slows the moving web before both pads share load.
+        hold=smooth((t-6.32)/.122)*smooth((6.66-t)/.142)
+        goal[:3]*=1.+self.wrap_hold*hold
+        self.right_arc+=.001*self.wrap_arc*hold
+        self.arc_m+=.001*self.wrap_shift*hold
         self.log.append((t+5.6,tension,self.effort,self.arc_m,self.shift,self.reserve,trim+middle))
         if t>7.9:self.arc_m=0.
 
@@ -185,6 +214,8 @@ class TransferSupport:
         # Give the distal index link room to clear the rim as the palm leaves.
         # Only the angle request changes. The finger actuator still tracks by torque.
         if self.extension:delta[44]-=np.deg2rad(self.extension)
+        if self.open_pip:delta[47]-=np.deg2rad(self.open_pip)
+        if self.exit_index:delta[41]+=np.deg2rad(self.exit_index)
         if self.ring:delta[49]-=np.deg2rad(self.ring)
         if self.middle:delta[45]-=np.deg2rad(self.middle)
 
@@ -193,7 +224,15 @@ class TransferSupport:
             # 0.247 is the 9 mm pad stagger divided by the 36.5 mm radial reach.
             correction[:3]+=self.pivot*(normal[:3]@normal[4]-self.ratio)[:,None]*A
             correction[:3]-=self.pivot*self.tilt*np.array([0,.247,-.247])[:,None]*normal[4]
+        if self.exit_arc:correction[5]+=self.exit_arc*normal[5]
+        if self.cushion:correction[1]+=self.cushion*normal[1]
+        if self.soft_touch:correction[3]+=self.soft_touch*normal[3]
+        if self.shear_relief:
+            correction[3:]+=self.shear_relief*np.array([-.018,-.105,.123])[:,None]*.001*np.cross(A,normal[3:])
         if self.thumb_open:correction[0]+=self.thumb_open*normal[0]
+        if self.seat and (self.place_rise or self.place_trim):
+            correction[3:,1]+=self.place_trim*self.seat
+            correction[3:,2]+=self.place_rise*self.seat
         if self.level:
             # Roll the tripod slightly toward vertical as it approaches the table.
             # This is a rotational target for the fingers, never the object state.
