@@ -24,7 +24,8 @@ class TransferSupport:
            'follow_mp','follow_back','moment_first','moment_next','moment_lag','tail_brake',
            'tilt_share','fade_start','fade_span','return_tilt','return_lag','return_fade','return_span','return_ratio',
            'carry_squeeze','ring_clear','middle_follow','carry_bias','index_relief','approach_load','approach_brake',
-           'ease_finish')
+           'ease_finish','ease_donor','ease_receiver','ease_first','ease_tool',
+           'catch_axis','pivot_curve','spread_wrist')
 
     def __init__(self,params):
         self.opts={k:float(params.pop(k,0.)) for k in self.names}
@@ -38,6 +39,7 @@ class TransferSupport:
         self.log=[]
         self.extension=self.middle=self.set_open=self.level=0.
         self.pivot=self.ring=0.
+        self.index_axis=0.
 
     def ramp(self,t):
         if not self.anticipate:return np.clip((t-6.79)/.20,0.,1.)
@@ -66,7 +68,14 @@ class TransferSupport:
             mm,lag,fade,span=self.moment_next,self.return_lag,self.return_fade,self.return_span
             self.tilt,self.ratio=self.return_tilt,self.return_ratio
         span=span or .195
-        self.pivot=.001*mm*smooth((u-.78-lag)/.102)*smooth(((fade or 1.025)+span-u)/span)*ready
+        remain=((fade or 1.025)+span-u)/span
+        taper=smooth(remain)
+        if t>=4. and self.pivot_curve and 0.<remain<1.:
+            # Redistribute a small part of the deceleration over the shoulders
+            # while preserving endpoint velocity and acceleration.
+            taper+=self.pivot_curve*(remain*(1.-remain))**3*(.5-remain)
+        self.pivot=.001*mm*smooth((u-.78-lag)/.102)*taper*ready
+        self.index_axis=.001*self.catch_axis*smooth((t-4.85)/.145)*smooth((5.38-t)/.28)*ready
         # Neighbouring fingers clear the shifted rim with small MCP rotations.
         self.middle+=(self.follow_mp if t<4 else self.follow_back)*peel
         self.ring=self.ring_clear*smooth((t-4.77)/.08)*smooth((5.04-t)/.13)
@@ -149,6 +158,23 @@ class TransferSupport:
         self.log.append((t+5.6,tension,self.effort,self.arc_m,self.shift,self.reserve,trim+middle))
         if t>7.9:self.arc_m=0.
 
+    def distribute(self,ik,time_s,axis,normal,cmd):
+        """Retain the linearized three-pad target, distribute the wrist rotation.
+
+        Use only the short right counter-tilt component, when a stable receiver
+        was sensed. Keep the rest of the differential IK and feedback unchanged.
+        """
+        if not (self.spread_wrist and 4.5<time_s<5.1 and self.pivot):
+            return
+        weights=np.r_[np.full(7,self.spread_wrist),np.ones(13)]
+        a=ik[:20,:9]
+        b=self.pivot*(normal[:3]@normal[4]-self.ratio)[:,None]*axis
+        b-=self.pivot*self.tilt*np.array([0,.247,-.247])[:,None]*normal[4]
+        q0=a@b.ravel()
+        jac=np.linalg.pinv(a)
+        change=weights*np.linalg.lstsq(jac*weights,jac@q0,rcond=1.e-9)[0]
+        cmd[:20]+=change-q0
+
     def finger_target(self,delta):
         # Give the distal index link room to clear the rim as the palm leaves.
         # Only the angle request changes. The finger actuator still tracks by torque.
@@ -172,6 +198,7 @@ class TransferSupport:
         if self.right_arc:correction[:3]-=self.right_arc*np.cross(A,normal[:3])
         if self.arc_m or self.last_arc:correction[3:]-=(self.arc_m+self.last_arc)*np.cross(A,normal[3:])
         if self.shift:correction[1]+=self.shift*A
+        if self.index_axis:correction[1]+=self.index_axis*A
         if self.opening:correction[0]+=self.opening*normal[0]
         if self.align:
             correction[1]+=self.align*A

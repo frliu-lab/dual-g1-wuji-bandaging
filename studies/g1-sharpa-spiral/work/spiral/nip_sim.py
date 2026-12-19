@@ -160,7 +160,7 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     dense_pads=params.pop('dense_pads',False)
     winding_review=params.pop('winding_review',None)
     support_loop=TransferSupport(params)
-    if support_loop.ease_place:
+    if support_loop.ease_place or support_loop.ease_donor or support_loop.ease_first:
         from velvet_place import ease_plan
         def left_tripod(q, jacobian):
             d.qpos[qidx]=q
@@ -169,7 +169,9 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             if not jacobian:return pads
             return pads,np.vstack([pointjac(b,p)[:,29:49] for b,p in zip(bodies[1],pads)])
         ease_plan(nom,times+pre,dt,support_loop.ease_place,left_tripod)
-    if support_loop.ease_finish:
+        for c,w in ((6.46,support_loop.ease_first),(10.46,support_loop.ease_donor)):
+            ease_plan(nom,times+pre,dt,w,left_tripod,center=c,radius=.23)
+    if support_loop.ease_finish or support_loop.ease_receiver or support_loop.ease_tool:
         # Round the right-hand closing and reopening around the final press.
         # Keep all three planned pad centres and the press clock unchanged.
         from velvet_place import ease_plan
@@ -182,6 +184,8 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
         for center_time,radius in [(26.5,.34),(28.18,.24)]:
             ease_plan(nom,times+pre,dt,support_loop.ease_finish,right_tripod,
                       center=center_time,start=0,radius=radius,joints=29)
+        for c,w in ((10.51,support_loop.ease_receiver),(17.12,support_loop.ease_tool)):
+            ease_plan(nom,times+pre,dt,w,right_tripod,center=c,start=0,radius=.26,joints=29)
     rotation=None
     if support_loop.thumb_turn:
         from feather_thumb import PadRotation,turn
@@ -396,7 +400,9 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
                 correction[3:]+=np.array([-.00054,.00038,.00019])[:,None]*upZ*axfit*smooth5((time_s+pre+.12)/.075)*np.clip((-3.-time_s)/.9,0,1)
             vindex=max(0.,(j-warm)/skip)
             idx=min(int(vindex),len(ik)-2);f=np.clip(vindex-idx,0,1)
-            Qcmd=((1-f)*ik[idx]+f*ik[idx+1])@correction.ravel()
+            direction=(1-f)*ik[idx]+f*ik[idx+1]
+            Qcmd=direction@correction.ravel()
+            if support_loop.spread_wrist:support_loop.distribute(direction,time_s,A,normal,Qcmd)
             support_loop.finger_target(Qcmd)
             if rotation:rotation.project(q,Qcmd,turn(time_s,support_loop.thumb_turn))
         Q1+=dt/(.0015+dt)*(Qcmd-Q1)

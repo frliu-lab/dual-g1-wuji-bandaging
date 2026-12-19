@@ -1,5 +1,7 @@
 # Video retargeting · Single G1 with two Sharpa Wave hands
 
+**Sharpa · 第三次接卷** | [调整前后慢放](../../outputs/video_retarget/feed/arcflow0_verified/Grip.mp4) | [32 秒完整仿真](../../outputs/video_retarget/feed/arcflow0_verified/G1_Sharpa_spiral.mp4) | [手指加加速度与轴向偏移](CATCH_CN.md) | [双步长验收](../../outputs/video_retarget/feed/arcflow0_handoff.json)
+
 **Sharpa · 松指与绕带** | [左食指离卷慢放](../../outputs/video_retarget/feed/nappe0_verified/Grip.mp4) | [32 秒完整仿真](../../outputs/video_retarget/feed/nappe0_verified/G1_Sharpa_spiral.mp4) | [双步长接触与张力](GLIDE_CN.md) | [逐项验收](../../outputs/video_retarget/feed/nappe0_glide.json)
 
 **Sharpa · 第三次交接与放卷** | [调整前后慢放](../../outputs/video_retarget/feed/velvet2_verified/Grip.mp4) | [32 秒完整仿真](../../outputs/video_retarget/feed/velvet2_verified/G1_Sharpa_spiral.mp4) | [左食指滑移、轴向偏移与加加速度](VELVET_CN.md) | [双步长验收](../../outputs/video_retarget/feed/velvet2_velvet.json)
