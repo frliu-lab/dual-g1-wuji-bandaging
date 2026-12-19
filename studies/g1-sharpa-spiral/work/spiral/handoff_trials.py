@@ -24,6 +24,13 @@ def trial(args):
             prior_screen(name,float(z['dt']),z['min_pinch'],z['max_loaded_axial_mm'],z['max_load'],z['bad_pairs'],z['force_stats'],z['slip_log'],z['release_trace'],z)
         except Rejected:pass
         r=measure(name,z)
+        from handoff_evidence import chain
+        from scipy.signal import butter,sosfiltfilt
+        r['chain']=chain(z['q'][4800:5401,:29])
+        r['filtered']=chain(sosfiltfilt(butter(4,10,fs=500,output='sos'),z['q'][:,:29],axis=0)[4800:5401])
+        r['max_third']=float((abs(z['h'][4700:5900,1]*1000+29.)*(z['fn'][4700:5900,1]>.5)).max())
+        r['thumb']=float(np.rad2deg(z['q'][5150:5400,37].max()))
+        r['paid']=float(z['unwound'][6055])
         r['at']=float(z['slip_event'][0])
         r['digit']=int(z['slip_event'][1])
         r['force']=float(z['slip_event'][2])

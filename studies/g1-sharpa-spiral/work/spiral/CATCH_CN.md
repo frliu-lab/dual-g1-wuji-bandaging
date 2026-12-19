@@ -1,5 +1,7 @@
 # 第三次交接时，怎样让右手更平稳地接卷
 
+> **指掌检查更正**　用三角面直接复核后，arcflow0 两次运行都在 10.374–10.624 秒之间发现左拇指掌骨与掌面有 99 个相交采样时刻。下文保留原有顶点法结果。请参看[复核方式与修正后的轨迹](SETTLE_CN.md)。
+
 [交接前后慢放](../../outputs/video_retarget/feed/arcflow0_verified/Grip.mp4) · [32 秒完整仿真](../../outputs/video_retarget/feed/arcflow0_verified/G1_Sharpa_spiral.mp4) · [同条件比较](../../outputs/video_retarget/feed/arcflow0_handoff.json) · [完整验收](../../outputs/video_retarget/feed/arcflow0_record.json) · [复算数据](../../outputs/video_retarget/feed/arcflow0_handoff.npz)
 
 单台 G1 配两只 Sharpa Wave。用相同参数，分别以 0.50 和 0.25 ms 为步长，从桌面取卷开始连续仿真 32 秒。动作包括在裸前臂模型上固定带头、四次双手交接、螺旋绕带、拿剪刀裁断、放下余卷和剪刀、按紧带尾、双手松开。录像取 0.50 ms 的仿真。

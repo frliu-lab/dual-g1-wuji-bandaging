@@ -160,7 +160,7 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     dense_pads=params.pop('dense_pads',False)
     winding_review=params.pop('winding_review',None)
     support_loop=TransferSupport(params)
-    if support_loop.ease_place or support_loop.ease_donor or support_loop.ease_first:
+    if support_loop.ease_place or support_loop.ease_donor or support_loop.ease_first or support_loop.thumb_margin:
         from velvet_place import ease_plan
         def left_tripod(q, jacobian):
             d.qpos[qidx]=q
@@ -171,6 +171,9 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
         ease_plan(nom,times+pre,dt,support_loop.ease_place,left_tripod)
         for c,w in ((6.46,support_loop.ease_first),(10.46,support_loop.ease_donor)):
             ease_plan(nom,times+pre,dt,w,left_tripod,center=c,radius=.23)
+        if support_loop.thumb_margin:
+            from settle_plan import prepare
+            prepare(nom,times+pre,left_tripod,support_loop)
     if support_loop.ease_finish or support_loop.ease_receiver or support_loop.ease_tool:
         # Round the right-hand closing and reopening around the final press.
         # Keep all three planned pad centres and the press clock unchanged.

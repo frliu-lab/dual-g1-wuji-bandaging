@@ -33,15 +33,15 @@ def chain(q):
             result[name+'_'+str(hz)]=dict(rms=float(np.mean(v*v)**.5),peak=float(np.max(abs(v))))
     return result
 
-def check(key):
-    report=json.loads((ROOT/(key+'_handoff.json')).read_text())
-    if report['case']!=key or report['baseline']!='nappe0' or not report['passed'] or len(report['pairs'])!=2:
+def check(key,baseline='nappe0',stage='handoff'):
+    report=json.loads((ROOT/(key+'_'+stage+'.json')).read_text())
+    if report['case']!=key or report['baseline']!=baseline or not report['passed'] or len(report['pairs'])!=2:
         raise ValueError('No verified paired comparison')
-    with np.load(ROOT/(key+'_handoff.npz')) as bundle:
+    with np.load(ROOT/(key+'_'+stage+'.npz')) as bundle:
         for suffix,pair,dt in zip(('','Half'),report['pairs'],(.5,.25),strict=True):
             if not pair['gates'] or not all(pair['gates'].values()) or pair['dt_ms']!=dt:
                 raise ValueError('Paired certification')
-            for role,base in [('before','nappe0'),('after',key)]:
+            for role,base in [('before',baseline),('after',key)]:
                 prefix=base+suffix+'_'
                 row=pair[role]
                 j=energy(bundle[prefix+'q25'],25)

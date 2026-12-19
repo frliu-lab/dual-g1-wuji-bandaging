@@ -25,7 +25,8 @@ class TransferSupport:
            'tilt_share','fade_start','fade_span','return_tilt','return_lag','return_fade','return_span','return_ratio',
            'carry_squeeze','ring_clear','middle_follow','carry_bias','index_relief','approach_load','approach_brake',
            'ease_finish','ease_donor','ease_receiver','ease_first','ease_tool',
-           'catch_axis','pivot_curve','spread_wrist')
+           'catch_axis','pivot_curve','spread_wrist',
+           'thumb_margin','arm_weight','end_pin','pivot_rise','middle_retreat')
 
     def __init__(self,params):
         self.opts={k:float(params.pop(k,0.)) for k in self.names}
@@ -74,12 +75,15 @@ class TransferSupport:
             # Redistribute a small part of the deceleration over the shoulders
             # while preserving endpoint velocity and acceleration.
             taper+=self.pivot_curve*(remain*(1.-remain))**3*(.5-remain)
-        self.pivot=.001*mm*smooth((u-.78-lag)/.102)*taper*ready
+        rise=(self.pivot_rise if t>=4. else 0.) or .102
+        self.pivot=.001*mm*smooth((u-.78-lag+.5*(rise-.102))/rise)*taper*ready
         self.index_axis=.001*self.catch_axis*smooth((t-4.85)/.145)*smooth((5.38-t)/.28)*ready
         # Neighbouring fingers clear the shifted rim with small MCP rotations.
         self.middle+=(self.follow_mp if t<4 else self.follow_back)*peel
         self.ring=self.ring_clear*smooth((t-4.77)/.08)*smooth((5.04-t)/.13)
         self.middle+=self.middle_follow*smooth((t-4.905)/.096)*smooth((5.25-t)/.164)
+        # The donor middle finger passes the reel edge, then clears the arm.
+        self.middle-=self.middle_retreat*smooth((t-4.994)/.104)*smooth((5.31-t)/.145)*ready
         if 4.8<t<6.2:
             goal[1]+=self.index_relief*smooth((t-4.825)/.112)*smooth((5.37-t)/.21)
         # Move the distal joint earlier to round off the reversal in flexion.
@@ -129,6 +133,8 @@ class TransferSupport:
         # Before the last hand-back the reel accelerates as the path turns.
         # Add a temporary right-hand preload and a small tangential pad arc.
         goal[:3]*=1.+self.approach_load*smooth((t-6.01)/.092)*smooth((6.27-t)/.094)
+        # Limit transient payout just before the last receiver closes.
+        goal[:3]*=1.+self.end_pin*smooth((t-6.278)/.018)*smooth((6.354-t)/.026)
         self.right_arc+=.001*self.approach_brake*smooth((t-6.015)/.147)*smooth((6.48-t)/.242)
         goal[:3]*=1.+self.carry_squeeze*smooth((t-5.33)/.22)*smooth((5.95-t)/.2)
         # Increase right pad normal loads as the web reaction falls approaching
