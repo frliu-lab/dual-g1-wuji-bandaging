@@ -7,14 +7,16 @@ def smooth(x):
 
 class TransferSupport:
     """All shifts and counter-roll arc lengths use millimetres. Force redistribution
-    uses newtons. tip_extend, middle_extend and thumb_turn are in degrees. Times use seconds from winding onset.
+    uses newtons. tip_extend, middle_extend and thumb_turn are in degrees.
+    Times use seconds from winding onset except ease_place (Gaussian width in ms).
     The legacy control path has exactly zero increments when these options are omitted.
     """
     original=('anticipate','preload','counter','recover','donor','shift_mm',
            'redistribute','extend_trim','regrip','second')
     names=original+('index_share','align_mm','spread_ratio','tail_share','first_scale','second_only','pad_boost','align_time','thumb_lift_mm','settle_gain',
            'lift_left','float_near','float_far','arc_right','arc_middle','lead_left','start_lift','last_pull',
-           'thumb_float','return_lift','first_tail','second_align','flare_left','tip_extend','tip_lag','thumb_turn','middle_extend','tip_rise','tip_fall','set_down','set_clear','level_deg')
+           'thumb_float','return_lift','first_tail','second_align','flare_left','tip_extend','tip_lag','thumb_turn','middle_extend','tip_rise','tip_fall','set_down','set_clear','level_deg',
+           'take_lead','trim_return','ease_place','pad_return')
 
     def __init__(self,params):
         self.opts={k:float(params.pop(k,0.)) for k in self.names}
@@ -58,7 +60,9 @@ class TransferSupport:
         # left fingers unload and pre-empt the short axial traction transient.
         if .51<t<6.74:
             u=t-4. if t>=4.5 else t
-            onset=smooth((u-.68-self.align_time)/.17)
+            # A negative lead delays the second right-hand alignment in seconds.
+            # The first transfer and sensed release interlock stay unchanged.
+            onset=smooth((u-.68-self.align_time+(self.take_lead if t>=4.5 else 0.))/.17)
             if t<4.5:onset*=0. if self.second_only else 1.+self.first_scale
             support=onset*smooth((1.35-u)/.28)
             # Allow a small additional common pinch only when web load drops.
@@ -67,7 +71,10 @@ class TransferSupport:
                 goal[:3]*=1.+weight*self.settle_gain*smooth((.32-tension)/.21)
             exit_load=smooth((u-1.91)/.24)*smooth((2.65-u)/.18)
             share=self.index_share*support-(self.tail_share+(self.first_tail if t<4.5 else 0.))*exit_load
+            if t>=4.5:share+=support*self.trim_return
             goal[1]+=share+self.pad_boost*support
+            if t>=4.5:
+                goal[1]+=self.pad_return*smooth((u-.785)/.17)*smooth((1.35-u)/.28)
             goal[2]-=share
             self.align=.001*(self.align_mm+(self.second_align if t>=4.5 else 0.))*onset*smooth((2.41-u)/.61)
         else:self.align=0.

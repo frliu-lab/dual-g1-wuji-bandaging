@@ -159,6 +159,15 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     from winding_support import TransferSupport
     dense_pads=params.pop('dense_pads',False)
     support_loop=TransferSupport(params)
+    if support_loop.ease_place:
+        from velvet_place import ease_plan
+        def left_tripod(q, jacobian):
+            d.qpos[qidx]=q
+            mj.mj_fwdPosition(m,d)
+            pads=tips()[1]
+            if not jacobian:return pads
+            return pads,np.vstack([pointjac(b,p)[:,29:49] for b,p in zip(bodies[1],pads)])
+        ease_plan(nom,times+pre,dt,support_loop.ease_place,left_tripod)
     rotation=None
     if support_loop.thumb_turn:
         from feather_thumb import PadRotation,turn

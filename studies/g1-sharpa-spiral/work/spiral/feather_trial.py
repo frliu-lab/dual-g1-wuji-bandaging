@@ -44,6 +44,13 @@ def trial(case):
     a=[round(float(f[g,1].min()),4) for g in chunks if len(g)]
     b=[round(float(L[g,4].sum()),3) for g in chunks if len(g)]
     fn=z['fn']
+    if len(fn)>5399:
+        ix=slice(5175,5400)
+        move=np.abs(np.diff(z['h'][ix,4]))*1000.
+        held=fn[ix,4]
+        low=np.minimum(held[1:],held[:-1])
+        print(key,'third total & weak (pad centre, 500Hz)',np.round([move[low>0].sum(),
+            move[(low>0)&(low<=.5)].sum()],4))
     spans=np.diff(np.flatnonzero(np.diff(np.r_[False,fn.min(1)>.8,False])).reshape(-1,2),axis=1).ravel()*2
     if len(fn)<6780:
         nn=fn[3219:3470,4]
