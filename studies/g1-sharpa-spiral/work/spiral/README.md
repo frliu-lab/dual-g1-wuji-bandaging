@@ -1,5 +1,7 @@
 # Video retargeting · Single G1 with two Sharpa Wave hands
 
+**Sharpa · 松指与绕带** | [左食指离卷慢放](../../outputs/video_retarget/feed/nappe0_verified/Grip.mp4) | [32 秒完整仿真](../../outputs/video_retarget/feed/nappe0_verified/G1_Sharpa_spiral.mp4) | [双步长接触与张力](GLIDE_CN.md) | [逐项验收](../../outputs/video_retarget/feed/nappe0_glide.json)
+
 **Sharpa · 第三次交接与放卷** | [调整前后慢放](../../outputs/video_retarget/feed/velvet2_verified/Grip.mp4) | [32 秒完整仿真](../../outputs/video_retarget/feed/velvet2_verified/G1_Sharpa_spiral.mp4) | [左食指滑移、轴向偏移与加加速度](VELVET_CN.md) | [双步长验收](../../outputs/video_retarget/feed/velvet2_velvet.json)
 
 **Sharpa handoffs · petal1** | [四次交接与放卷慢放](../../outputs/video_retarget/feed/petal1_verified/Grip.mp4) | [32 秒完整仿真](../../outputs/video_retarget/feed/petal1_verified/G1_Sharpa_spiral.mp4) | [左食指滑移与绕带张力](FEATHER_CN.md) | [Paired evidence](../../outputs/video_retarget/feed/petal1_feather.json)
@@ -63,7 +65,4 @@ The archive includes the actual early IK warm start in `solution.npz`. Its grip 
 6. `finish.py` adds finer constraints around the exchanges and saves a candidate after discrete checks.
 
 For an independent fresh fit, add the [MediaPipe Hand Landmarker task file](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task) at `work/spiral/hand.task`, install MediaPipe and OpenCV, then run `track.py` and `solve.py` before the refinement steps. A fresh seed may yield a different local optimum. The joint file stores `q` in radians, `names` in column order, `time_s`, `phase` in radians, `reel` in metres, binary observation availability in `confidence`, the grip schedule and sampled diagnostics. Right precedes left.
-
-
-
 

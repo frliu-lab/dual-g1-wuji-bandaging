@@ -158,6 +158,7 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     if not do_press:nom[times>=19.24,:29]=nom[np.searchsorted(times,19.24)-1,:29]
     from winding_support import TransferSupport
     dense_pads=params.pop('dense_pads',False)
+    winding_review=params.pop('winding_review',None)
     support_loop=TransferSupport(params)
     if support_loop.ease_place:
         from velvet_place import ease_plan
@@ -168,11 +169,25 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             if not jacobian:return pads
             return pads,np.vstack([pointjac(b,p)[:,29:49] for b,p in zip(bodies[1],pads)])
         ease_plan(nom,times+pre,dt,support_loop.ease_place,left_tripod)
+    if support_loop.ease_finish:
+        # Round the right-hand closing and reopening around the final press.
+        # Keep all three planned pad centres and the press clock unchanged.
+        from velvet_place import ease_plan
+        def right_tripod(q,jacobian):
+            d.qpos[qidx]=q
+            mj.mj_fwdPosition(m,d)
+            pads=tips()[0]
+            if not jacobian:return pads
+            return pads,np.vstack([pointjac(b,p)[:,:29] for b,p in zip(bodies[0],pads)])
+        for center_time,radius in [(26.5,.34),(28.18,.24)]:
+            ease_plan(nom,times+pre,dt,support_loop.ease_finish,right_tripod,
+                      center=center_time,start=0,radius=radius,joints=29)
     rotation=None
     if support_loop.thumb_turn:
         from feather_thumb import PadRotation,turn
         rotation=PadRotation(m,qidx,padids[1,0])
     slip_log=[]
+    release_trace=[]
     dense_web=[]
     dense_rows=[]
     drive=Drive(dt,nom,**params)
@@ -430,6 +445,11 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             # Do not confuse the required payout speed with unwanted pad slip.
             sat=(factor[:,0]<.999)&(fn>.5)
             slip_log.append((np.abs(tang[:,0])*sat*(dt*1000.),sat*dt*1000.))
+            # Keep light and sliding contacts even below the 0.5 N load gate.
+            # The signed gap is radial to the infinite cylinder, independent
+            # of the finite contact model's axial cutoff.
+            release_trace.append((grip[1],fn[4],h[4]*1000.,(rho[4]-.0365)*1000.,
+                                  tang[4,0]*1000.,factor[4,0]))
         ft*=factor;shear*=factor
         forces=-fn[:,None]*N+ft[:,0,None]*A+ft[:,1,None]*U
         # Filtered and quantized normal force at each simulated fingertip
@@ -600,6 +620,10 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             logkey.append(np.r_[stand,lib.loadcell() if strip else 0.,blade,targets[j]])
             rack.append(stand)
             logs.append((time_s,X.copy(),A.copy(),qact.copy(),fn.copy(),ft.copy(),tension,paid,angle,grip.copy(),penetration.copy(),h.copy(),spin,sense.copy(),factor.copy(),V.copy(),W.copy(),rotor.copy(),stretch,L))
+            if winding_review is not None and j-warm==round(13.6/dt):
+                winding_review(save,dt,minhold,max_slip*1000,peak_load,len(fouls),
+                    np.asarray(force_stats),np.asarray(slip_log),np.asarray(release_trace),
+                    {k:np.asarray([x[i] for x in logs]) for k,i in [('fn',4),('grip',9),('sense',13)]})
         V+=dt*force/mass;X+=dt*V
         W+=dt*(torque-A*(A@torque)-gyro*cross(W,A))/Jt
         A=unit(A+dt*cross(W,A));W-=A*(A@W)
@@ -618,6 +642,7 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     if fouls:print(len(fouls),'worst',max(fouls),'first',fouls[0],'last',fouls[-1])
     z.update(finish=finish,soft_k=soft_k,twist=twist,tab=tab,hem=hem,extra=extra,probe=probe,bend=bend,inertia=inertia,adhesion=adhesion,web=np.array(sheets),bonds=np.array(bonds),rows=np.array(rows),seam=seam,diag=np.array(diag))
     z.update(support_loop.export(),slip_log=np.asarray(slip_log),dense_pads=dense_pads)
+    z['release_trace']=np.asarray(release_trace)
     if dense_pads:
         z.update(fine_nodes=np.concatenate(dense_web),fine_rows=np.asarray(dense_rows))
     if save:np.savez_compressed(work/(save+'.npz'),**z)

@@ -51,13 +51,18 @@ def trial(case):
         low=np.minimum(held[1:],held[:-1])
         print(key,'third total & weak (pad centre, 500Hz)',np.round([move[low>0].sum(),
             move[(low>0)&(low<=.5)].sum()],4))
+        print(key,'R axial (10.49/10.61)',np.round(1000*z['h'][[5245,5305],1]+29,4))
     spans=np.diff(np.flatnonzero(np.diff(np.r_[False,fn.min(1)>.8,False])).reshape(-1,2),axis=1).ravel()*2
     if len(fn)<6780:
         nn=fn[3219:3470,4]
-        print(key,'release',round(1000*float(abs(np.diff(z['h'][3219:3470,4]))[(nn[1:]>0)&(nn[:-1]>0)].sum()),3))
+        print(key,'release',round(1000*float(abs(np.diff(z['h'][3219:3470,4]))[(nn[1:]>0)&(nn[:-1]>0)].sum()),3),
+              'valley',np.round(t[f[:,1].argmin()],4),'peak',np.round(z['max_load'],4),'event',np.round(z['slip_event'][:2],4))
     if len(fn)>=6780:
         from feather_drag import drag
         a_drag=drag(z)
+        from glide_evidence import unload
+        release=unload(z['release_trace'],float(z['dt']))
+        print(key+('Half' if half else ''),'releases',np.round([[e['duration_ms'],e['free_before_rim_ms'],e['radial_gap_at_rim_mm'],e['contact_motion_mm']] for e in release],3))
         print(key+('Half' if half else ''),'drag release/approach',np.round([a_drag['release_mm'],a_drag['approach_mm']],3))
         from winding_check import grip
         events=grip(z)
