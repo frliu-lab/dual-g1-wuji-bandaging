@@ -59,17 +59,17 @@ def _spans(mask, index):
     return [[int(index[a]), int(index[b-1])] for a, b in spans]
 
 
-def audit(z, stride=20, m=None):
+def audit(z, stride=20, m=None, *, include_endpoint=False):
     """Report visible mesh checks for each rendered frame, or a denser stride."""
     if m is None:
         from bare import m
     if isinstance(z, (str, Path)):
         with np.load(z, allow_pickle=False) as archive:
-            return audit({'body_q': archive['body_q']}, stride=stride, m=m)
+            return audit({'body_q': archive['body_q']}, stride=stride, m=m, include_endpoint=include_endpoint)
     q = np.asarray(z['body_q'])
     if q.ndim != 2 or q.shape[1] != m.nq or len(q) < 2 or not np.isfinite(q).all():
         raise ValueError('Expected a finite 500 Hz body_q array')
-    ix = np.arange(0, len(q)-1, stride, dtype=int)
+    ix = np.arange(0, len(q) if include_endpoint else len(q)-1, stride, dtype=int)
     frames = ix // 20
     ids, names, digit, side = [], [], [], []
     for g in np.flatnonzero((m.geom_group == 1) &
@@ -144,7 +144,7 @@ def audit(z, stride=20, m=None):
             if n:
                 clips.append([int(frames[a]), names[u], names[v], int(n)])
         info[group] = dict(min_hull_mm=float(1000.*dist[t, b]),
-                           closest_pair=[names[i], names[j]], frame=int(frames[t]),
+                           closest_pair=[names[i], names[j]], frame=int(frames[t]), elapsed_s=float(ix[t]/500),
                            frames_intersecting=len({r[0] for r in clips}),
                            triangle_crossing_examples=clips[:8])
     for group in ('finger_palm', 'root_hinge'):

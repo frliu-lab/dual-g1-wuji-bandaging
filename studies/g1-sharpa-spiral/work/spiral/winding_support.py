@@ -7,12 +7,14 @@ def smooth(x):
 
 class TransferSupport:
     """All shifts and counter-roll arc lengths use millimetres. Force redistribution
-    uses newtons. All clocks are relative to winding onset. The legacy control
-    path has exactly zero increments when these options are omitted.
+    uses newtons. tip_extend, middle_extend and thumb_turn are in degrees. Times use seconds from winding onset.
+    The legacy control path has exactly zero increments when these options are omitted.
     """
     original=('anticipate','preload','counter','recover','donor','shift_mm',
            'redistribute','extend_trim','regrip','second')
-    names=original+('index_share','align_mm','spread_ratio','tail_share','first_scale','second_only','pad_boost','align_time','thumb_lift_mm','settle_gain')
+    names=original+('index_share','align_mm','spread_ratio','tail_share','first_scale','second_only','pad_boost','align_time','thumb_lift_mm','settle_gain',
+           'lift_left','float_near','float_far','arc_right','arc_middle','lead_left','start_lift','last_pull',
+           'thumb_float','return_lift','first_tail','second_align','flare_left','tip_extend','tip_lag','thumb_turn','middle_extend','tip_rise','tip_fall','set_down','set_clear','level_deg')
 
     def __init__(self,params):
         self.opts={k:float(params.pop(k,0.)) for k in self.names}
@@ -20,9 +22,11 @@ class TransferSupport:
             raise ValueError('Invalid transfer support parameters')
         self.__dict__.update(self.opts)
         self.arc=self.arc_m=0.
+        self.thumb_open=self.index_open=self.right_arc=self.last_arc=0.
         self.effort=0.
         self.shift=self.reserve=self.align=self.opening=0.
         self.log=[]
+        self.extension=self.middle=self.set_open=self.level=0.
 
     def ramp(self,t):
         if not self.anticipate:return np.clip((t-6.79)/.20,0.,1.)
@@ -30,6 +34,26 @@ class TransferSupport:
 
     def load(self,t,tension,goal,stable):
         # Winding phase clock starts at 5.60 s. All inputs precede the current step.
+        # Allow the index to clear the roll before the donor's axial retreat.
+        # Before receiving, delay lone fingertip drag until the tripod arrives.
+        u=t-4. if t>4. else t
+        leave=smooth((u-.755-self.start_lift)/.086)*smooth((1.06-u)/.115)
+        approach=smooth((u-2.05)/.125)*smooth((2.37+self.lead_left-u)/.105)
+        self.thumb_open=.001*self.thumb_float*smooth((t-3.78)/.24)*smooth((4.34-t)/.19)
+        flare=self.flare_left*smooth((u-.819)/.069)*smooth((1.105-u)/.167)
+        extra=self.return_lift if t>4. else 0.
+        self.middle=self.middle_extend*smooth((t-.894)/.094)*smooth((1.168-t)/.135)*smooth(stable[0]/.08)
+        # Move the distal joint earlier to round off the reversal in flexion.
+        rise=self.tip_rise or .113
+        fall=self.tip_fall or .197
+        begin=.783+self.tip_lag
+        end=begin+rise+.063+fall
+        self.extension=self.tip_extend*smooth((u-begin)/rise)*smooth((end-u)/fall)*smooth(stable[0]/.08)
+        self.index_open=.001*(((self.lift_left+extra)*leave+flare)*smooth(stable[0]/.08)+
+                                (self.float_near if t<4. else self.float_far)*approach)
+        self.right_arc=.001*(self.arc_right*smooth((t-.83)/.20)*smooth((1.62-t)/.5)
+                             +self.arc_middle*smooth((t-1.97)/.40)*smooth((2.73-t)/.34))
+        self.last_arc=.001*self.last_pull*smooth((t-6.51)/.30)*smooth((7.4-t)/.47)
         # Right tripod takes over twice. Redistribute normal loads as the
         # left fingers unload and pre-empt the short axial traction transient.
         if .51<t<6.74:
@@ -42,11 +66,20 @@ class TransferSupport:
                 weight=smooth((u-.82)/.085)*smooth((1.17-u)/.14)
                 goal[:3]*=1.+weight*self.settle_gain*smooth((.32-tension)/.21)
             exit_load=smooth((u-1.91)/.24)*smooth((2.65-u)/.18)
-            share=self.index_share*support-self.tail_share*exit_load
+            share=self.index_share*support-(self.tail_share+(self.first_tail if t<4.5 else 0.))*exit_load
             goal[1]+=share+self.pad_boost*support
             goal[2]-=share
-            self.align=.001*self.align_mm*onset*smooth((2.41-u)/.61)
+            self.align=.001*(self.align_mm+(self.second_align if t>=4.5 else 0.))*onset*smooth((2.41-u)/.61)
         else:self.align=0.
+        # Once the table supports the reel, unload the tripod together.
+        # Keep the middle pad from peeling off first. Clear the thumb on retreat.
+        self.level=np.deg2rad(self.level_deg)*smooth((t-17.55)/.74)*smooth((18.96-t)/.28)
+        self.set_open=.001*self.set_clear*smooth((t-18.555)/.085)*smooth((18.89-t)/.15)
+        if self.set_down and 18.38<t<18.64:
+            balance=self.set_down*smooth((t-18.38)/.12)*smooth((18.64-t)/.08)
+            share=min(max(0.,goal[4])*.5,balance)
+            goal[4]-=share
+            goal[5]+=share
         if not 1.55<t<7.96:return
         # Increase right pad normal loads as the web reaction falls approaching
         # either hand-back. Let the extra load decay before the final release.
@@ -74,8 +107,23 @@ class TransferSupport:
         self.log.append((t+5.6,tension,self.effort,self.arc_m,self.shift,self.reserve,trim+middle))
         if t>7.9:self.arc_m=0.
 
+    def finger_target(self,delta):
+        # Give the distal index link room to clear the rim as the palm leaves.
+        # Only the angle request changes. The finger actuator still tracks by torque.
+        if self.extension:delta[44]-=np.deg2rad(self.extension)
+        if self.middle:delta[45]-=np.deg2rad(self.middle)
+
     def guide(self,correction,A,normal):
-        if self.arc_m:correction[3:]-=self.arc_m*np.cross(A,normal[3:])
+        if self.thumb_open:correction[0]+=self.thumb_open*normal[0]
+        if self.level:
+            # Roll the tripod slightly toward vertical as it approaches the table.
+            # This is a rotational target for the fingers, never the object state.
+            arm=np.array([.038,.047,.029])[:,None]*A+.0365*normal[3:]
+            correction[3:]+=np.cross(np.array([self.level,0.,0.]),arm)
+        if self.set_open:correction[3]+=self.set_open*normal[3]
+        if self.index_open:correction[4]+=self.index_open*normal[4]
+        if self.right_arc:correction[:3]-=self.right_arc*np.cross(A,normal[:3])
+        if self.arc_m or self.last_arc:correction[3:]-=(self.arc_m+self.last_arc)*np.cross(A,normal[3:])
         if self.shift:correction[1]+=self.shift*A
         if self.opening:correction[0]+=self.opening*normal[0]
         if self.align:

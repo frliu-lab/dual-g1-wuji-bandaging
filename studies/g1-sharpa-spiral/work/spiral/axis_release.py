@@ -15,14 +15,14 @@ def video_pair(key,detail):
     job('wbc_movie','--nip',key,*flags)
     job('nip_media',key,*flags)
 
-def run(key,render=False,local=False):
+def run(key,render=False,local=False,*,review=verify,movie='axis_movie'):
     job('nip_pair',key)
     job('nip_release',key)
     for name in (key,key+'Half'):
         if not (HERE.parents[1]/'outputs/video_retarget/feed'/(name+'_dense.json')).is_file():
             job('axis_mesh',name)
     job('silk_stats',key,key+'Half')
-    verify(key)
+    review(key)
     job('axis_evidence',key)
     # Retain compact 25 Hz playback separately from solver-rate evidence.
     from nip_release import folder
@@ -33,7 +33,7 @@ def run(key,render=False,local=False):
         np.savez_compressed(folder/(key+'_playback.npz'),**z)
     if render:
         with ThreadPoolExecutor(max_workers=3) as pool:
-            tasks=[pool.submit(video_pair,key,True),pool.submit(job,'axis_movie',key)]
+            tasks=[pool.submit(video_pair,key,True),pool.submit(job,movie,key)]
             if local:tasks.append(pool.submit(video_pair,key,False))
             for task in tasks:task.result()
 

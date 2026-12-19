@@ -159,6 +159,10 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     from winding_support import TransferSupport
     dense_pads=params.pop('dense_pads',False)
     support_loop=TransferSupport(params)
+    rotation=None
+    if support_loop.thumb_turn:
+        from feather_thumb import PadRotation,turn
+        rotation=PadRotation(m,qidx,padids[1,0])
     slip_log=[]
     dense_web=[]
     dense_rows=[]
@@ -369,6 +373,8 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             vindex=max(0.,(j-warm)/skip)
             idx=min(int(vindex),len(ik)-2);f=np.clip(vindex-idx,0,1)
             Qcmd=((1-f)*ik[idx]+f*ik[idx+1])@correction.ravel()
+            support_loop.finger_target(Qcmd)
+            if rotation:rotation.project(q,Qcmd,turn(time_s,support_loop.thumb_turn))
         Q1+=dt/(.0015+dt)*(Qcmd-Q1)
         Q+=dt/(.0025+dt)*(Q1-Q)
         target=np.clip(q+Q,lo+.00018,hi-.00018)
