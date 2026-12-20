@@ -26,9 +26,23 @@ def reach(nom,t,dt,width):
     weight=quintic((t[keep]-.53)/.26)*quintic((1.337-t[keep])/.215)
     nom[keep,36:58]+=weight[:,None]*(smooth-pose)
 
+def join_free(nom,t,dt,width):
+    """Round reference splices of the unloaded ring and little fingers."""
+    if not 0 <= width <= 35:
+        raise ValueError('splice blend in milliseconds')
+    if not width:return
+    for center in (13.6,25.4):
+        s=np.abs(t-center)
+        keep=s<.26
+        if not keep.any():continue
+        pose=nom[keep,49:58]
+        blend=gaussian_filter1d(pose,.001*width/dt,axis=0,mode='nearest')
+        nom[keep,49:58]+=quintic((.16-s[keep])/.09)[:,None]*(blend-pose)
+
 def prepare(nom,t,dt,kinematics,ctrl):
     approach(nom,t,dt,ctrl.pregrasp_ms)
     reach(nom,t,dt,getattr(ctrl,'reach_ms',0.))
+    join_free(nom,t,dt,getattr(ctrl,'quiet_ms',0.))
     if not ctrl.palm_bias:return
     # Sample the smooth reference correction only. Keep the original motion,
     # independent tactile loop and full-rate forward dynamics.
@@ -49,9 +63,11 @@ def prepare(nom,t,dt,kinematics,ctrl):
              +ctrl.lift_bias*(pulse(2.64,3.,4.14,4.48)+pulse(5.25,5.53,5.71,5.96)))
         windows-=ctrl.thumb_dip*pulse(10.455,10.57,10.641,10.8)
         windows+=ctrl.free_spread*(pulse(6.70,6.96,7.52,7.69)+pulse(10.72,10.98,11.50,11.68))
+        windows+=ctrl.spare_first*pulse(5.97,6.29,7.52,7.70)
+        windows+=ctrl.spare_free*pulse(10.67,10.88,11.38,11.64)
+        windows+=ctrl.spare_last*pulse(11.43,11.67,12.36,12.63)
         reserve(points,clock,kinematics,-windows,arm_weight=ctrl.bias_weight or .17)
     else:
         reserve(points,clock,kinematics,turn,arm_weight=ctrl.bias_weight or .75)
     correction=points[:,29:49]-nom[idx,29:49]
     nom[:,29:49]+=CubicSpline(clock,correction)(t)
-

@@ -24,6 +24,13 @@ def trial(args):
             prior_screen(name,float(z['dt']),z['min_pinch'],z['max_loaded_axial_mm'],z['max_load'],z['bad_pairs'],z['force_stats'],z['slip_log'],z['release_trace'],z)
         except Rejected:pass
         r=measure(name,z)
+        from reserve_evidence import highband
+        jerk=np.diff(z['q'][:,36:58],3,axis=0)*500**3
+        r['band']=highband(jerk)
+        r['hot']=[round(float(np.sqrt((jerk[int(a*500):int(b*500)]**2).mean())),2)
+                  for a,b in [(3.7,3.9),(6.3,6.68),(7.74,8.4),(10.,10.67),(11.74,12.02),(12.02,12.5)]]
+        r['by_interval']=[round(float(z['slip_log'][(z['force_stats'][:,0]>=a)&(z['force_stats'][:,0]<b),0,1].sum()),5)
+                          for a,b in [(5.6,7.),(7.,9.),(9.,11.),(11.,13.56)]]
         from glide_evidence import unload
         from feather_drag import drag
         r['release']=unload(z['release_trace'],float(z['dt']))[1]['contact_motion_mm']
@@ -73,4 +80,3 @@ if __name__=='__main__':
     d=json.loads(Path(__file__).with_name('nip_cases.json').read_text())
     with ProcessPoolExecutor(max_workers=a.jobs) as pool:
         list(pool.map(trial,[(k,d[k],h,a.full) for k in a.keys for h in ([0,1] if a.both or a.full else [int(a.half)])]))
-

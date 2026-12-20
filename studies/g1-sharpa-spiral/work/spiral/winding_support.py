@@ -16,7 +16,11 @@ class TransferSupport:
     catch_in and donor_axis translate just the left index along the spool
     axis (mm). roll_on and roll_off act along the pad normal (mm). The
     post-grip MCP adjustments, free_spread and third_flex are in degrees.
-    late_share is added normal load in N. Blend durations use seconds.
+    late_share and share_first affect normal loads in N. first_track and
+    follow_rim are right index axial corrections in mm. catch_lead is a
+    left index normal offset in mm. quiet_ms is a Gaussian width in ms.
+    spare_first, spare_free and spare_last are CMC offsets in degrees.
+    Other blend durations use seconds.
     The legacy control path has exactly zero increments when these options are omitted.
     """
     original=('anticipate','preload','counter','recover','donor','shift_mm',
@@ -38,7 +42,9 @@ class TransferSupport:
            'place_rise','place_trim','free_spread','third_lag','third_span','roll_off',
            'roll_on','advance_pip','third_flex','third_fade','third_start',
            'catch_in','donor_axis','land_span','land_end','clear_mp','late_share',
-           'thumb_return','post_reach')
+           'thumb_return','post_reach','spare_first','spare_last','spare_free',
+           'catch_lead','catch_time','catch_fade','first_track','quiet_ms','share_first',
+           'follow_rim')
 
     def __init__(self,params):
         self.opts={k:float(params.pop(k,0.)) for k in self.names}
@@ -46,7 +52,7 @@ class TransferSupport:
             raise ValueError('Invalid transfer support parameters')
         self.__dict__.update(self.opts)
         if (not 0. <= self.thumb_return <= .45 or self.third_span <= -.086
-            or self.advance_pip < 0. or self.land_span < 0.
+            or self.advance_pip < 0. or self.land_span < 0. or self.catch_fade < 0.
             or (self.tip_rise or .113)+self.third_fade<=0.):
             raise ValueError('invalid left finger blend timing')
         self.arc=self.arc_m=0.
@@ -92,6 +98,13 @@ class TransferSupport:
         # tripod cannot oppose its tilt. Offset right pad targets along the axis
         # in proportion to their alignment with the departing pad normal.
         ready=smooth(stable[0]/.08)
+        # Reallocate normal load only while the first receiver is carrying
+        # the roll. Keep the sum of the two opposing fingertip goals fixed.
+        if self.share_first and .806<t<1.09:
+            move=self.share_first*smooth((t-.806)/.080)*smooth((1.09-t)/.132)*ready
+            move=max(-max(0.,goal[1]),min(move,max(0.,goal[2])))
+            goal[1]+=move
+            goal[2]-=move
         peel=smooth((u-.811)/.079)*smooth((1.203-u)/.243)*ready
         if t<4:
             mm,lag,fade,span=self.moment_first,self.moment_lag,self.fade_start,self.fade_span
@@ -109,7 +122,14 @@ class TransferSupport:
         rise=(self.pivot_rise if t>=4. else 0.) or .102
         self.pivot=.001*mm*smooth((u-.78-lag+.5*(rise-.102))/rise)*taper*ready
         self.index_axis=.001*self.catch_axis*smooth((t-4.85)/.145)*smooth((5.38-t)/.28)*ready
+        # Take up axial travel during the third handover. Use a wider ramp
+        # than the existing edge correction to limit wrist acceleration.
+        if self.follow_rim:
+            self.index_axis+=.001*self.follow_rim*smooth((t-4.67)/.326)*smooth((5.45-t)/.34)*ready
         self.index_axis+=.001*self.first_axis*smooth((t-.81)/.145)*smooth(((self.first_end or 1.68)-t)/(.24 if self.first_end else .45))*ready
+        # Follow the moving rim only during load exchange, before the carry.
+        if self.first_track:
+            self.index_axis+=.001*self.first_track*smooth((t-.835)/.106)*smooth((1.116-t)/.154)*ready
         self.left_axis=.001*(-self.catch_in*smooth((t-2.04)/.13)*smooth(((self.land_end or 2.335)-t)/(self.land_span or .125))
                     + self.donor_axis*smooth((t-4.748)/.092)*smooth((4.996-t)/.130)*ready)
         # Neighbouring fingers clear the shifted rim with small MCP rotations.
@@ -134,6 +154,9 @@ class TransferSupport:
         # Ease into the second catch and unload after the right grip is established.
         self.index_open+=.001*(self.roll_on*smooth((t-2.13)/.115)*smooth((2.36-t)/.075)
                                +self.roll_off*smooth((t-4.65)/.113)*smooth((4.99-t)/.13)*ready)
+        # Delay the last approach until the index and adjacent pads can share load.
+        if self.catch_lead:
+            self.index_open+=.001*self.catch_lead*smooth((t-6.11)/.14)*smooth(((self.catch_time or 6.41)-t)/(self.catch_fade or .12))
         self.right_arc=.001*(self.arc_right*smooth((t-.83)/.20)*smooth((1.62-t)/.5)
                              +self.arc_middle*smooth((t-1.97)/.40)*smooth((2.73-t)/.34))
         self.last_arc=.001*self.last_pull*smooth((t-6.51)/.30)*smooth((7.4-t)/.47)
@@ -277,4 +300,3 @@ class TransferSupport:
 
     def export(self):
         return dict(**self.opts,receiver_log=np.asarray(self.log))
-
