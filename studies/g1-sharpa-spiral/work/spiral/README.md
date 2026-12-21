@@ -1,5 +1,7 @@
 # Video retargeting · Single G1 with two Sharpa Wave hands
 
+**Sharpa · 双手交接** | [右食指滑移与左手角加加速度](../../outputs/video_retarget/feed/torcan0_verified/Grip.mp4) | [完整包扎](../../outputs/video_retarget/feed/torcan0_verified/G1_Sharpa_spiral.mp4) | [双步长复核](CANOPY_CN.md) | [测量记录](../../outputs/video_retarget/feed/torcan0_canopy.json)
+
 **Sharpa · 拇指与掌面间距** | [张力与接卷冲击](../../outputs/video_retarget/feed/piersky1_verified/Grip.mp4) | [完整包扎](../../outputs/video_retarget/feed/piersky1_verified/G1_Sharpa_spiral.mp4) | [双步长复核](BOWER_CN.md) | [测量记录](../../outputs/video_retarget/feed/piersky1_bower.json)
 
 **Sharpa · 第四次交接** | [左手冲击与左食指滑移](../../outputs/video_retarget/feed/sailix1_verified/Grip.mp4) | [32 秒完整仿真](../../outputs/video_retarget/feed/sailix1_verified/G1_Sharpa_spiral.mp4) | [复核方法](FOURTH_CN.md) | [双步长对比](../../outputs/video_retarget/feed/sailix1_catch.json)

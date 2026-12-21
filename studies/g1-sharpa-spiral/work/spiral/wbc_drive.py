@@ -15,6 +15,10 @@ class WholeDrive(Drive):
         self.ext=np.zeros(m.nv)
         self.ref_log=[]
         self.push=push
+        self.touch_ms=0.
+        self.touch_state=np.zeros(22)
+        self.rate_damping=0.
+        self.rate_state=np.zeros(22)
         self.torso=m.body('torso_link').id
     def pose(self,command):
         self.target=command[fi]
@@ -62,6 +66,8 @@ class WholeDrive(Drive):
         touch=-(self.sg@self.sensor)
         for k,(a,b) in enumerate(((0,5),(5,9),(9,13))):
             touch[a:b]-=self.sg[1]*self.correction[k]*self.sensor[1,a:b]
+        if self.touch_ms:
+            self.shape_touch(touch,j*dt-.12)
         net=ext.sum(0)
         self.filter+=(ext-self.filter)*dt/(self.band+dt)
         self.k+=1
@@ -70,6 +76,8 @@ class WholeDrive(Drive):
         rate=self.ffvel[j]
         fr=m.dof_frictionloss[fv]*np.tanh(self.speed/.07)+m.dof_damping[fv]*self.speed
         act=base_load+block@np.clip(self.ffacc[j],-95.,95.)+fr*.97+self.kp*err+kd*(rate-self.speed)+touch
+        if self.rate_damping:
+            self.damp_receiver(act,rate-self.speed,kd,j*dt-.12)
         motor=np.clip(act,-self.cap,self.cap)
         # Finger reaction prediction is causal. The plant sees the actual wrenches.
         ades[fv]=np.linalg.solve(block,motor+self.ext[fv]-base_load-fr)
@@ -98,9 +106,28 @@ class WholeDrive(Drive):
         self.speed=speed
         self.x=x
 
+    def damp_receiver(self,act,error,kd,t):
+        # Reject fast tracking errors while keeping the existing low-frequency
+        # impedance. The additional torque is inside the normal actuator limits.
+        from winding_support import smooth
+        e=error[22:]
+        self.rate_state+=self.dt/(.008+self.dt)*(e-self.rate_state)
+        if 11.56<t<12.96:
+            w=smooth((t-11.56)/.14)*smooth((12.96-t)/.26)
+            act[22:]+=w*self.rate_damping*kd[22:]*(e-self.rate_state)
+
+    def shape_touch(self,touch,t):
+        # The 500 Hz sample is held, but feed its cancellation torque into
+        # the left hand gradually. The plant still sees the instantaneous wrench.
+        from winding_support import smooth
+        x=touch[22:]
+        self.touch_state+=self.dt/(.001*self.touch_ms+self.dt)*(x-self.touch_state)
+        if 11.56<t<12.96:
+            w=smooth((t-11.56)/.14)*smooth((12.96-t)/.26)
+            x+=w*(self.touch_state-x)
+
     def export(self):
         z=super().export()
         z.update(self.controller.export())
         z.update(push=self.push,arm_ref=np.array(self.ref_log),stance_q=self.controller.initial)
         return z
-

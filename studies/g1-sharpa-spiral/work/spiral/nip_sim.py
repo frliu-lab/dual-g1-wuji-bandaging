@@ -203,6 +203,8 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     dense_web=[]
     dense_rows=[]
     drive=Drive(dt,nom,**params)
+    drive.touch_ms=support_loop.touch_ms
+    drive.rate_damping=support_loop.rate_damping
     skip=round(.04/dt)
     ik=ikpath(nom[warm::skip])
     d.mocap_pos[2]=np.array([0.,0.,-1.])

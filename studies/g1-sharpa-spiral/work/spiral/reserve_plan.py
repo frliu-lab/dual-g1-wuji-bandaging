@@ -89,6 +89,7 @@ def prepare(nom,t,dt,kinematics,ctrl):
         windows+=ctrl.raise_clear*pulse(4.77,5.09,5.36,5.59)
         windows+=ctrl.hold_clear*pulse(21.12,21.88,22.85,23.49)
         windows+=ctrl.last_clear*pulse(12.93,13.29,13.78,14.20)
+        windows+=getattr(ctrl,"thumb_space",0.)*pulse(.75,1.22,27.95,28.42)
         reserve(points,clock,kinematics,-windows,arm_weight=ctrl.bias_weight or .17)
     else:
         reserve(points,clock,kinematics,turn,arm_weight=ctrl.bias_weight or .75)

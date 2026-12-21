@@ -45,6 +45,15 @@ class TransferSupport:
     applied forces or cut condition. cut_tilt is in degrees, about the
     axis perpendicular to both the reel axis and the outgoing web.
     shear_seat advances the scissors along their closing axis in mm.
+    thumb_space is an extra CMC abduction offset in degrees. touch_ms is
+    the time constant (ms) of the receiver torque compensation. offload_mm
+    eases the departing index axially. middle_yield is a radial offset
+    (mm) of the receiving middle finger during right-hand release.
+    share_extend lengthens the receiving index support in seconds.
+    middle_arc and index_arc soften first contact at the last pickup
+    using paired inward/outward normal reference ramps, in mm.
+    rate_damping adds a fraction of nominal velocity damping on the
+    fast component of left finger tracking error during handover.
     Other blend durations use seconds.
     The legacy control path has exactly zero increments when these options are omitted.
     """
@@ -70,13 +79,21 @@ class TransferSupport:
            'thumb_return','post_reach','spare_first','spare_last','spare_free',
            'catch_lead','catch_time','catch_fade','first_track','quiet_ms','share_first',
            'follow_rim','brace_n','brace_t','brace_shift','brace_tip','seed_mm','brace_return','last_clear','start_ms','bridge_ms','late_ms','raise_clear','hold_clear','phase_seed','share_late','thumb_slow','slow_time','slow_ms','palm_room',
-           'thumb_brake','mid_brake','thumb_exit','carry_room','release_room','finish_room','index_cushion','tail_ring','tail_pinky','tail_pip','tail_dip','cut_draw','cut_hold','cut_tilt','shear_seat','tail_delay','tail_ease')
+           'thumb_brake','mid_brake','thumb_exit','carry_room','release_room','finish_room','index_cushion','tail_ring','tail_pinky','tail_pip','tail_dip','cut_draw','cut_hold','cut_tilt','shear_seat','tail_delay','tail_ease','thumb_space','touch_ms','offload_mm','middle_yield','share_extend','middle_arc','index_arc','rate_damping')
 
     def __init__(self,params):
         self.opts={k:float(params.pop(k,0.)) for k in self.names}
         if not np.isfinite(list(self.opts.values())).all() or self.opts['extend_trim']<0.:
             raise ValueError('Invalid transfer support parameters')
         self.__dict__.update(self.opts)
+        if not (0.<=self.thumb_space<=.12 and 0.<=self.touch_ms<=2.5 and
+                -.65<=self.offload_mm<=.65 and -.45<=self.middle_yield<=.45 and
+                0.<=self.share_extend<=.25):
+            raise ValueError('invalid receiver settings')
+        if not 0.<=self.rate_damping<=1.3:
+            raise ValueError('invalid receiver damping')
+        if abs(self.middle_arc)>.35 or abs(self.index_arc)>.35:
+            raise ValueError('invalid pad approach')
         if min(self.cut_draw,self.cut_hold)<0. or self.cut_draw+self.cut_hold>2.5:
             raise ValueError('invalid cut draw distance')
         if not 0.<=self.cut_tilt<=.65:
@@ -155,6 +172,12 @@ class TransferSupport:
         # ease the middle finger before closure to redistribute the impulse.
         self.soft_touch+=.001*self.thumb_brake*smooth((t-6.314)/.066)*smooth((6.516-t)/.121)
         self.mid_touch=.001*self.mid_brake*smooth((t-6.245)/.078)*smooth((6.414-t)/.074)
+        # Reverse the reference slope before expected contact, easing the
+        # normal closing speed without moving the CMC or the reel directly.
+        if self.middle_arc:
+            self.mid_touch+=.001*self.middle_arc*(2*smooth((t-6.285)/.054)-1)*smooth((t-6.20)/.070)*smooth((6.492-t)/.123)
+        if self.middle_yield:
+            self.mid_touch+=.001*self.middle_yield*smooth((t-6.56)/.090)*smooth((6.89-t)/.186)
         leave=smooth((u-.755-self.start_lift)/.086)*smooth((1.06-u)/.115)
         approach=smooth((u-2.05)/.125)*smooth((2.37+self.lead_left-u)/.105)
         self.thumb_open=.001*self.thumb_float*smooth((t-3.78)/.24)*smooth((4.34-t)/.19)
@@ -220,6 +243,9 @@ class TransferSupport:
         # carrying, so the carry does not need an abrupt reverse correction.
         if self.seed_mm:
             self.index_axis-=.001*self.seed_mm*smooth((t-.20)/.20)*smooth((.982-self.phase_seed-t)/.152)
+        if self.offload_mm:
+            # Withdraw along the spool axis only once the opposite tripod has loaded.
+            self.index_axis-=.001*self.offload_mm*smooth((t-6.55)/.132)*smooth((6.985-t)/.162)*smooth(stable[1]/.080)
         if self.brace_return:
             self.index_axis+=.001*self.brace_return*smooth((t-.995)/.145)*smooth((1.63-t)/.415)*ready
         self.left_axis=.001*(-self.catch_in*smooth((t-2.04)/.13)*smooth(((self.land_end or 2.335)-t)/(self.land_span or .125))
@@ -253,6 +279,8 @@ class TransferSupport:
         # correction while the thumb and middle finger take their loads.
         if self.index_cushion:
             self.index_open+=.001*self.index_cushion*smooth((t-6.235)/.088)*smooth((6.404-t)/.073)
+        if self.index_arc:
+            self.index_open+=.001*self.index_arc*(2*smooth((t-6.262)/.056)-1)*smooth((t-6.17)/.080)*smooth((6.427-t)/.102)
         self.right_arc=.001*(self.arc_right*smooth((t-.83)/.20)*smooth((1.62-t)/.5)
                              +self.arc_middle*smooth((t-1.97)/.40)*smooth((2.73-t)/.34))
         self.last_arc=.001*self.last_pull*smooth((t-6.51)/.30)*smooth((7.4-t)/.47)
@@ -301,7 +329,7 @@ class TransferSupport:
         self.cut_angle=np.deg2rad(self.cut_tilt)*smooth((t-14.69)/.18)*smooth((15.38-t)/.254)
         self.seat_m=.001*self.shear_seat*smooth((t-14.50)/.32)*smooth((15.50-t)/.32)
         goal[2]+=self.extra_pinch*coupled
-        goal[4]+=self.late_share*smooth((t-6.34)/.075)*smooth((6.62-t)/.115)*smooth(stable[0]/.08)
+        goal[4]+=self.late_share*smooth((t-6.34)/.075)*smooth((6.62+self.share_extend-t)/.115)*smooth(stable[0]/.08)
         if not 1.55<t<7.96:return
         # Before the last hand-back the reel accelerates as the path turns.
         # Add a temporary right-hand preload and a small tangential pad arc.
