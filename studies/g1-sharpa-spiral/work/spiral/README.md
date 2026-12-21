@@ -1,5 +1,7 @@
 # Video retargeting · Single G1 with two Sharpa Wave hands
 
+**Sharpa · 第一次交接** | [食指滑移与拇指间距](../../outputs/video_retarget/feed/latch2_verified/Grip.mp4) | [32 秒完整仿真](../../outputs/video_retarget/feed/latch2_verified/G1_Sharpa_spiral.mp4) | [复核方法](TRACE_CN.md) | [双步长对比](../../outputs/video_retarget/feed/latch2_trace.json)
+
 **Sharpa · 右食指与左手高频运动** | [交接慢放](../../outputs/video_retarget/feed/airway3_verified/Grip.mp4) | [32 秒完整仿真](../../outputs/video_retarget/feed/airway3_verified/G1_Sharpa_spiral.mp4) | [参数和复核方法](POISE_CN.md) | [双步长检验](../../outputs/video_retarget/feed/airway3_poise.json)
 
 **Sharpa · 第三次交接与左食指滑移** | [交接与拇指慢放](../../outputs/video_retarget/feed/floatin4_verified/Grip.mp4) | [32 秒完整仿真](../../outputs/video_retarget/feed/floatin4_verified/G1_Sharpa_spiral.mp4) | [触觉卸力与交接验证](SHIFT_CN.md) | [双步长对照](../../outputs/video_retarget/feed/floatin4_shift.json)

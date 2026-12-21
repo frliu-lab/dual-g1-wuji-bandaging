@@ -39,10 +39,26 @@ def join_free(nom,t,dt,width):
         blend=gaussian_filter1d(pose,.001*width/dt,axis=0,mode='nearest')
         nom[keep,49:58]+=quintic((.16-s[keep])/.09)[:,None]*(blend-pose)
 
+def initial_join(nom,t,dt,width):
+    if not 0 <= width <= 32:
+        raise ValueError('startup blend in milliseconds')
+    if not width:return
+    dist=np.abs(t-.2)
+    mask=dist<.27
+    if not mask.any():return
+    q=nom[mask,36:58]
+    target=gaussian_filter1d(q,.001*width/dt,axis=0,mode='nearest')
+    nom[mask,36:58]+=quintic((.14-dist[mask])/.07)[:,None]*(target-q)
+
 def prepare(nom,t,dt,kinematics,ctrl):
     approach(nom,t,dt,ctrl.pregrasp_ms)
     reach(nom,t,dt,getattr(ctrl,'reach_ms',0.))
     join_free(nom,t,dt,getattr(ctrl,'quiet_ms',0.))
+    initial_join(nom,t,dt,getattr(ctrl,'start_ms',0.))
+    from velvet_place import ease_plan
+    for time,width in [(5.6,getattr(ctrl,'bridge_ms',0.)),(13.6,getattr(ctrl,'late_ms',0.))]:
+        if width:
+            ease_plan(nom,t,dt,width,kinematics,center=time,radius=.19)
     if not ctrl.palm_bias:return
     # Sample the smooth reference correction only. Keep the original motion,
     # independent tactile loop and full-rate forward dynamics.
@@ -66,6 +82,9 @@ def prepare(nom,t,dt,kinematics,ctrl):
         windows+=ctrl.spare_first*pulse(5.97,6.29,7.52,7.70)
         windows+=ctrl.spare_free*pulse(10.67,10.88,11.38,11.64)
         windows+=ctrl.spare_last*pulse(11.43,11.67,12.36,12.63)
+        windows+=ctrl.raise_clear*pulse(4.77,5.09,5.36,5.59)
+        windows+=ctrl.hold_clear*pulse(21.12,21.88,22.85,23.49)
+        windows+=ctrl.last_clear*pulse(12.93,13.29,13.78,14.20)
         reserve(points,clock,kinematics,-windows,arm_weight=ctrl.bias_weight or .17)
     else:
         reserve(points,clock,kinematics,turn,arm_weight=ctrl.bias_weight or .75)

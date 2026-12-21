@@ -20,6 +20,14 @@ class TransferSupport:
     follow_rim are right index axial corrections in mm. catch_lead is a
     left index normal offset in mm. quiet_ms is a Gaussian width in ms.
     spare_first, spare_free and spare_last are CMC offsets in degrees.
+    seed_mm sets the unloaded right index preposition in mm. phase_seed
+    advances the recovery ramp in seconds. raise_clear, last_clear and
+    hold_clear are additional left CMC offsets in degrees. start_ms,
+    bridge_ms and late_ms are Gaussian widths on reference angles only.
+    Optional trial controls: brace_n is a relative squeeze, brace_t offsets
+    the two tips tangentially, brace_shift and brace_tip move the middle
+    pad and thumb axially, and brace_return offsets the index (all mm).
+    share_late redistributes normal load in N.
     Other blend durations use seconds.
     The legacy control path has exactly zero increments when these options are omitted.
     """
@@ -44,7 +52,7 @@ class TransferSupport:
            'catch_in','donor_axis','land_span','land_end','clear_mp','late_share',
            'thumb_return','post_reach','spare_first','spare_last','spare_free',
            'catch_lead','catch_time','catch_fade','first_track','quiet_ms','share_first',
-           'follow_rim')
+           'follow_rim','brace_n','brace_t','brace_shift','brace_tip','seed_mm','brace_return','last_clear','start_ms','bridge_ms','late_ms','raise_clear','hold_clear','phase_seed','share_late')
 
     def __init__(self,params):
         self.opts={k:float(params.pop(k,0.)) for k in self.names}
@@ -55,6 +63,10 @@ class TransferSupport:
             or self.advance_pip < 0. or self.land_span < 0. or self.catch_fade < 0.
             or (self.tip_rise or .113)+self.third_fade<=0.):
             raise ValueError('invalid left finger blend timing')
+        if (not -.1<=self.phase_seed<=.2 or self.brace_n<=-1. or
+                not 0.<=self.start_ms<=32 or not 0.<=self.bridge_ms<=45 or
+                not 0.<=self.late_ms<=45):
+            raise ValueError('invalid first exchange or reference blend')
         self.arc=self.arc_m=0.
         self.thumb_open=self.index_open=self.right_arc=self.last_arc=0.
         self.effort=0.
@@ -63,6 +75,7 @@ class TransferSupport:
         self.extension=self.middle=self.set_open=self.level=0.
         self.seat=0.
         self.pivot=self.ring=0.
+        self.brace_arc=self.brace_shift_now=self.brace_tip_now=0.
         self.index_axis=0.
         self.left_axis=0.
         self.shear_relief=self.soft_touch=self.exit_arc=self.exit_index=self.open_pip=self.cushion=self.stretch_guide=0.
@@ -105,6 +118,20 @@ class TransferSupport:
             move=max(-max(0.,goal[1]),min(move,max(0.,goal[2])))
             goal[1]+=move
             goal[2]-=move
+        # Temporarily carry the roll with a balanced tripod squeeze.
+        # Build before the pressure trough, then return gradually.
+        self.brace_arc=self.brace_shift_now=self.brace_tip_now=0.
+        if .80<t<1.54:
+            share=smooth((t-.82)/.093)*smooth((1.155-t)/.155)*ready
+            goal[:3]*=1.+self.brace_n*share
+            self.brace_arc=.001*self.brace_t*share
+            self.brace_shift_now=.001*self.brace_shift*share
+            self.brace_tip_now=.001*self.brace_tip*share
+        if self.share_late and .965<t<1.44:
+            extra=self.share_late*smooth((t-.965)/.096)*smooth((1.44-t)/.25)*ready
+            extra=max(-max(0.,goal[1]),min(extra,max(0.,goal[2])))
+            goal[1]+=extra
+            goal[2]-=extra
         peel=smooth((u-.811)/.079)*smooth((1.203-u)/.243)*ready
         if t<4:
             mm,lag,fade,span=self.moment_first,self.moment_lag,self.fade_start,self.fade_span
@@ -130,6 +157,12 @@ class TransferSupport:
         # Follow the moving rim only during load exchange, before the carry.
         if self.first_track:
             self.index_axis+=.001*self.first_track*smooth((t-.835)/.106)*smooth((1.116-t)/.154)*ready
+        # Preposition while unloaded. Roll the finger toward nominal while
+        # carrying, so the carry does not need an abrupt reverse correction.
+        if self.seed_mm:
+            self.index_axis-=.001*self.seed_mm*smooth((t-.20)/.20)*smooth((.982-self.phase_seed-t)/.152)
+        if self.brace_return:
+            self.index_axis+=.001*self.brace_return*smooth((t-.995)/.145)*smooth((1.63-t)/.415)*ready
         self.left_axis=.001*(-self.catch_in*smooth((t-2.04)/.13)*smooth(((self.land_end or 2.335)-t)/(self.land_span or .125))
                     + self.donor_axis*smooth((t-4.748)/.092)*smooth((4.996-t)/.130)*ready)
         # Neighbouring fingers clear the shifted rim with small MCP rotations.
@@ -293,6 +326,11 @@ class TransferSupport:
         if self.arc_m or self.last_arc:correction[3:]-=(self.arc_m+self.last_arc)*np.cross(A,normal[3:])
         if self.shift:correction[1]+=self.shift*A
         if self.index_axis:correction[1]+=self.index_axis*A
+        if self.brace_arc:
+            correction[1]+=self.brace_arc*np.cross(A,normal[1])
+            correction[2]-=self.brace_arc*np.cross(A,normal[2])
+        if self.brace_shift_now:correction[2]+=self.brace_shift_now*A
+        if self.brace_tip_now:correction[0]+=self.brace_tip_now*A
         if self.opening:correction[0]+=self.opening*normal[0]
         if self.align:
             correction[1]+=self.align*A
