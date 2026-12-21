@@ -187,12 +187,12 @@ def _row(piece, positions, rotations, target, times, loaded=None):
     return row
 
 
-def audit(z, m=None, stride=20, elbow_offset=(0., 0., 0.)):
-    """Sample simulation logs at movie times. Exclude the extra endpoint."""
+def audit(z, m=None, stride=20, elbow_offset=(0., 0., 0.), *, include_endpoint=False):
+    """Movie checks omit the extra endpoint. Dense checks can include it."""
     if m is None:
         m = build('bare')
     d = mj.MjData(m)
-    idx = np.arange(0, len(z['t']) - 1, stride)
+    idx = np.arange(0, len(z['t']) if include_endpoint else len(z['t']) - 1, stride)
     t = z['t'][idx] + 5.6
     X, A = z['x'][idx], z['axis'][idx]
     if not np.allclose(np.linalg.norm(A, axis=1), 1., atol=1.e-7):
@@ -240,4 +240,3 @@ if __name__ == '__main__':
     for key in sys.argv[1:] or ['main']:
         with np.load(out/'fullbody'/(key+'.npz')) as trial:
             print(json.dumps({key: audit(trial)}, indent=2))
-

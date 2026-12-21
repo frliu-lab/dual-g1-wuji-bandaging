@@ -54,6 +54,9 @@ class TransferSupport:
     using paired inward/outward normal reference ramps, in mm.
     rate_damping adds a fraction of nominal velocity damping on the
     fast component of left finger tracking error during handover.
+    first_travel and third_travel are axial right index excursions in mm.
+    takeup_arc is the right tripod's tangential correction in mm on
+    approach to the fourth transfer, gated by the sensed web tension.
     Other blend durations use seconds.
     The legacy control path has exactly zero increments when these options are omitted.
     """
@@ -81,11 +84,16 @@ class TransferSupport:
            'follow_rim','brace_n','brace_t','brace_shift','brace_tip','seed_mm','brace_return','last_clear','start_ms','bridge_ms','late_ms','raise_clear','hold_clear','phase_seed','share_late','thumb_slow','slow_time','slow_ms','palm_room',
            'thumb_brake','mid_brake','thumb_exit','carry_room','release_room','finish_room','index_cushion','tail_ring','tail_pinky','tail_pip','tail_dip','cut_draw','cut_hold','cut_tilt','shear_seat','tail_delay','tail_ease','thumb_space','touch_ms','offload_mm','middle_yield','share_extend','middle_arc','index_arc','rate_damping')
 
+    names+=('first_travel','third_travel','takeup_arc')
+
     def __init__(self,params):
         self.opts={k:float(params.pop(k,0.)) for k in self.names}
         if not np.isfinite(list(self.opts.values())).all() or self.opts['extend_trim']<0.:
             raise ValueError('Invalid transfer support parameters')
         self.__dict__.update(self.opts)
+        if max(abs(self.first_travel),abs(self.third_travel))>.55 or abs(self.takeup_arc)>.45:
+            raise ValueError('invalid transfer travel')
+        self.roll_adjust=0.
         if not (0.<=self.thumb_space<=.12 and 0.<=self.touch_ms<=2.5 and
                 -.65<=self.offload_mm<=.65 and -.45<=self.middle_yield<=.45 and
                 0.<=self.share_extend<=.25):
@@ -246,6 +254,12 @@ class TransferSupport:
         if self.offload_mm:
             # Withdraw along the spool axis only once the opposite tripod has loaded.
             self.index_axis-=.001*self.offload_mm*smooth((t-6.55)/.132)*smooth((6.985-t)/.162)*smooth(stable[1]/.080)
+        # The receiver tends to lag the advancing rim as the donor lets go.
+        # Lead during its loaded part, then unwind over the longer carry.
+        travel=self.first_travel if t<4. else self.third_travel
+        if travel:
+            onset=.857 if t<4. else .901
+            self.index_axis+=.001*travel*smooth((u-onset)/.122)*smooth((1.692-u)/.53)*ready
         if self.brace_return:
             self.index_axis+=.001*self.brace_return*smooth((t-.995)/.145)*smooth((1.63-t)/.415)*ready
         self.left_axis=.001*(-self.catch_in*smooth((t-2.04)/.13)*smooth(((self.land_end or 2.335)-t)/(self.land_span or .125))
@@ -337,6 +351,12 @@ class TransferSupport:
         # Limit transient payout just before the last receiver closes.
         goal[:3]*=1.+self.end_pin*smooth((t-6.278)/.018)*smooth((6.354-t)/.026)
         self.right_arc+=.001*self.approach_brake*smooth((t-6.015)/.147)*smooth((6.48-t)/.242)
+        if self.takeup_arc:
+            # React to falling web tension before contact, while the right
+            # tripod is still supporting the reel. Only adjust pad targets.
+            demand=self.takeup_arc*smooth((.37-tension)/.19)*ready
+            self.roll_adjust+=.002/(.018+.002)*(demand-self.roll_adjust)
+            self.right_arc+=.001*self.roll_adjust*smooth((t-6.015)/.097)*smooth((6.31-t)/.13)
         goal[:3]*=1.+self.carry_squeeze*smooth((t-5.33)/.22)*smooth((5.95-t)/.2)
         # Increase right pad normal loads as the web reaction falls approaching
         # either hand-back. Let the extra load decay before the final release.
