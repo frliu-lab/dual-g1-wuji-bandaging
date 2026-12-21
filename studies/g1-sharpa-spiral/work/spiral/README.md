@@ -1,5 +1,7 @@
 # Video retargeting · Single G1 with two Sharpa Wave hands
 
+**Sharpa · 第四次交接** | [双步长对照](HEMLOCK_CN.md) | [加加速度峰值与握卷特写](../../outputs/video_retarget/feed/fogrise1_verified/Grip.mp4) | [完整包扎](../../outputs/video_retarget/feed/fogrise1_verified/G1_Sharpa_spiral.mp4) | [仿真验收](../../outputs/video_retarget/feed/fogrise1_hemlock.json)
+
 **Sharpa · 卷轴与手指间距** | [双步长对照](FIR_CN.md) | [滑移与张力特写](../../outputs/video_retarget/feed/stonefir1_verified/Grip.mp4) | [完整包扎](../../outputs/video_retarget/feed/stonefir1_verified/G1_Sharpa_spiral.mp4) | [仿真验收](../../outputs/video_retarget/feed/stonefir1_fir.json)
 
 **Sharpa · 双手交接** | [右食指滑移与左手角加加速度](../../outputs/video_retarget/feed/torcan0_verified/Grip.mp4) | [完整包扎](../../outputs/video_retarget/feed/torcan0_verified/G1_Sharpa_spiral.mp4) | [双步长复核](CANOPY_CN.md) | [测量记录](../../outputs/video_retarget/feed/torcan0_canopy.json)

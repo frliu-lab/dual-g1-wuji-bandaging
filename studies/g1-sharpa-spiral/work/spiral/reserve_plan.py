@@ -90,6 +90,11 @@ def prepare(nom,t,dt,kinematics,ctrl):
         windows+=ctrl.hold_clear*pulse(21.12,21.88,22.85,23.49)
         windows+=ctrl.last_clear*pulse(12.93,13.29,13.78,14.20)
         windows+=getattr(ctrl,"thumb_space",0.)*pulse(.75,1.22,27.95,28.42)
+        # Extra CMC abduction in degrees outside the close pass under the
+        # arm. Keep the previous trajectory in the constrained withdrawal.
+        room=getattr(ctrl,'palm_sweep',0.)
+        if room:
+            windows+=room*(pulse(.62,1.12,9.83,10.390)+pulse(10.76,11.02,28.31,28.62))
         reserve(points,clock,kinematics,-windows,arm_weight=ctrl.bias_weight or .17)
     else:
         reserve(points,clock,kinematics,turn,arm_weight=ctrl.bias_weight or .75)

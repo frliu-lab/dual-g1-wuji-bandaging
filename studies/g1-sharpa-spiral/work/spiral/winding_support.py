@@ -85,12 +85,17 @@ class TransferSupport:
            'thumb_brake','mid_brake','thumb_exit','carry_room','release_room','finish_room','index_cushion','tail_ring','tail_pinky','tail_pip','tail_dip','cut_draw','cut_hold','cut_tilt','shear_seat','tail_delay','tail_ease','thumb_space','touch_ms','offload_mm','middle_yield','share_extend','middle_arc','index_arc','rate_damping')
 
     names+=('first_travel','third_travel','takeup_arc')
+    # Normal approach shaping in mm. The clock starts at winding onset.
+    names+=('index_standoff','index_seat','middle_float','palm_sweep')
 
     def __init__(self,params):
         self.opts={k:float(params.pop(k,0.)) for k in self.names}
         if not np.isfinite(list(self.opts.values())).all() or self.opts['extend_trim']<0.:
             raise ValueError('Invalid transfer support parameters')
         self.__dict__.update(self.opts)
+        if (max(abs(self.index_standoff),abs(self.index_seat),abs(self.middle_float))>.55
+                or not 0.<=self.palm_sweep<=.08):
+            raise ValueError('invalid receiving hand clearance')
         if max(abs(self.first_travel),abs(self.third_travel))>.55 or abs(self.takeup_arc)>.45:
             raise ValueError('invalid transfer travel')
         self.roll_adjust=0.
@@ -295,6 +300,14 @@ class TransferSupport:
             self.index_open+=.001*self.index_cushion*smooth((t-6.235)/.088)*smooth((6.404-t)/.073)
         if self.index_arc:
             self.index_open+=.001*self.index_arc*(2*smooth((t-6.262)/.056)-1)*smooth((t-6.17)/.080)*smooth((6.427-t)/.102)
+        # Prevent the index from grazing twice ahead of the tripod. Let it
+        # take load as the middle pad seats. Keep the normal targets smooth
+        # as the regular tactile force controller takes over.
+        if 6.15<t<6.49 and (self.index_standoff or self.index_seat or self.middle_float):
+            flank=smooth((t-6.171)/.092)*smooth((6.327-t)/.048)
+            seat=smooth((t-6.289)/.058)*smooth((6.475-t)/.115)
+            self.index_open+=.001*(self.index_standoff*flank-self.index_seat*seat)
+            self.mid_touch+=.001*self.middle_float*(2*smooth((t-6.278)/.046)-1)*smooth((t-6.18)/.08)*smooth((6.46-t)/.115)
         self.right_arc=.001*(self.arc_right*smooth((t-.83)/.20)*smooth((1.62-t)/.5)
                              +self.arc_middle*smooth((t-1.97)/.40)*smooth((2.73-t)/.34))
         self.last_arc=.001*self.last_pull*smooth((t-6.51)/.30)*smooth((7.4-t)/.47)
