@@ -42,6 +42,15 @@ def trial(args):
         i,u=np.unravel_index(native_j.argmax(),native_j.shape)
         r.update(native_peak=float(native_j[i,u]),native_joint=int(u+36),
                  native_time=float(11.68+(i+1.5)/hz))
+        from hemlock_evidence import contact_events
+        t4=slice(round(6.10*hz),round(7.10*hz))
+        r['fourth_middle_mm']=float(z['slip_log'][t4,0,5].sum())
+        r['fourth_middle_ms']=float(z['slip_log'][t4,1,5].sum())
+        try:
+            r['fourth_index']=contact_events(z['release_trace'],hz)
+        except ValueError:
+            # Lack of endpoint contact is itself a useful rejection record.
+            r['fourth_index']=None
         np.save(work/(name+'_native.npy'),native)
         # Save 250 Hz thumb samples for approximate clearance during tuning.
         # Full surface checks follow at 500 Hz and at each integration step.

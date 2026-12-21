@@ -215,6 +215,8 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     stand=0.
     cutter=None;previous=None;opening=.205;dynamics=[];trace=[]
     carry=[];blade=0.;cut_time=-1.;start_cut=-1.;logkey=[];rack=[]
+    seat_history=[]
+    seat_start,seat_stop=(warm+round(t/dt) for t in (23.90,24.60))
     holdmin=100.; lost=0
     rotor=np.zeros(2);spin=0.;paid=0.
     side=np.repeat([-1.,1.],3)
@@ -618,6 +620,8 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             ground*=fac[:,None]
             ff=loadN[:,None]*upZ-vect*fac[:,None]
             force+=ff.sum(0);torque+=cross(edge,ff).sum(0);stand=loadN.sum()
+        if seat_start <= j < seat_stop:
+            seat_history.append((time_s+pre,stand,fn[3:].sum(),V[2]))
         if -4.0<time_s<puttime+2.08:
             hold=max(min(fn[0],fn[1]+fn[2]),min(fn[3],fn[4]+fn[5]))
             holdmin=min(holdmin,hold)
@@ -672,6 +676,7 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     z['uncut_projection']=np.asarray(uncut_projection)
     z['cmc_history']=cmc_history[:max(0,j+1-warm)]
     z['rack']=np.array(rack)
+    z['seat_history']=np.asarray(seat_history)
     actual_radius=np.linalg.norm((z['x']-center)-((z['x']-center)@axis)[:,None]*axis,axis=1)
     z.update(tool=np.array(carry),dynamics=np.array(dynamics),trace=np.array(trace),toolmu=toolmu,toolmass=toolmass,disturb=disturb,resistance=resistance,split=split,boost=boost,logkey=np.array(logkey),lost=lost,holdmin=holdmin,cut_time=cut_time,start_cut=start_cut,phi=np.array(phis),press=np.array(pressure),peak_start=pressed,lock=lock or -99.,startpay=startpay)
     z['unwound']=z['paid']-startpay-.027*(z['phi']-origin)

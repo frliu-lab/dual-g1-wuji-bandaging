@@ -84,6 +84,14 @@ def prepare(nom,t,dt,kinematics,ctrl):
         windows+=ctrl.spare_last*pulse(11.43,11.67,12.36,12.63)
         windows+=getattr(ctrl,"palm_room",0.)*pulse(10.19,10.40,10.49,10.64)
         windows+=getattr(ctrl,"carry_room",0.)*pulse(3.88,4.28,4.93,5.20)
+        # Keep the loaded tripod stationary to first order during the
+        # closest pass of the thumb base at the end of the lift.
+        windows+=getattr(ctrl,"lift_room",0.)*pulse(4.35,4.63,4.88,5.08)
+        # Match the early and late close passes. Return to the original
+        # abduction request before payout and before final withdrawal.
+        cradle=getattr(ctrl,"cradle_room",0.)
+        if cradle:
+            windows+=cradle*(pulse(.90,1.25,5.31,5.52)+pulse(26.50,26.85,28.43,28.70))
         windows+=getattr(ctrl,"release_room",0.)*pulse(23.85,24.10,24.29,24.60)
         windows+=getattr(ctrl,"finish_room",0.)*pulse(27.31,27.64,28.00,28.42)
         windows+=ctrl.raise_clear*pulse(4.77,5.09,5.36,5.59)

@@ -57,6 +57,9 @@ class TransferSupport:
     first_travel and third_travel are axial right index excursions in mm.
     takeup_arc is the right tripod's tangential correction in mm on
     approach to the fourth transfer, gated by the sensed web tension.
+    middle_travel is the fourth receiver middle pad's axial excursion (mm).
+    A positive middle_lead_ms starts the excursion earlier. lift_room and
+    cradle_room apply local CMC abduction offsets in degrees.
     Other blend durations use seconds.
     The legacy control path has exactly zero increments when these options are omitted.
     """
@@ -87,12 +90,16 @@ class TransferSupport:
     names+=('first_travel','third_travel','takeup_arc')
     # Normal approach shaping in mm. The clock starts at winding onset.
     names+=('index_standoff','index_seat','middle_float','palm_sweep')
+    names+=('middle_travel','middle_lead_ms','lift_room','cradle_room')
 
     def __init__(self,params):
         self.opts={k:float(params.pop(k,0.)) for k in self.names}
         if not np.isfinite(list(self.opts.values())).all() or self.opts['extend_trim']<0.:
             raise ValueError('Invalid transfer support parameters')
         self.__dict__.update(self.opts)
+        if (abs(self.middle_travel)>.50 or abs(self.middle_lead_ms)>40.
+                or not 0.<=self.lift_room<=.08 or not 0.<=self.cradle_room<=.08):
+            raise ValueError('invalid middle travel or thumb lift clearance')
         if (max(abs(self.index_standoff),abs(self.index_seat),abs(self.middle_float))>.55
                 or not 0.<=self.palm_sweep<=.08):
             raise ValueError('invalid receiving hand clearance')
@@ -308,6 +315,13 @@ class TransferSupport:
             seat=smooth((t-6.289)/.058)*smooth((6.475-t)/.115)
             self.index_open+=.001*(self.index_standoff*flank-self.index_seat*seat)
             self.mid_touch+=.001*self.middle_float*(2*smooth((t-6.278)/.046)-1)*smooth((t-6.18)/.08)*smooth((6.46-t)/.115)
+        # The receiving middle pad tends to drift toward the roll centre
+        # before normal force builds. Travel with the surface, then ease
+        # back under load. Units are mm and ms relative to winding onset.
+        self.middle_axial=0.
+        if self.middle_travel and 6.23<t<6.69:
+            v=t+.001*self.middle_lead_ms
+            self.middle_axial=.001*self.middle_travel*smooth((v-6.295)/.105)*smooth((6.64-v)/.210)
         self.right_arc=.001*(self.arc_right*smooth((t-.83)/.20)*smooth((1.62-t)/.5)
                              +self.arc_middle*smooth((t-1.97)/.40)*smooth((2.73-t)/.34))
         self.last_arc=.001*self.last_pull*smooth((t-6.51)/.30)*smooth((7.4-t)/.47)
@@ -446,6 +460,7 @@ class TransferSupport:
         if self.exit_arc:correction[5]+=self.exit_arc*normal[5]
         if self.cushion:correction[1]+=self.cushion*normal[1]
         if self.mid_touch:correction[5]+=self.mid_touch*normal[5]
+        if self.middle_axial:correction[5]+=self.middle_axial*A
         if self.soft_touch:correction[3]+=self.soft_touch*normal[3]
         if self.shear_relief:
             correction[3:]+=self.shear_relief*np.array([-.018,-.105,.123])[:,None]*.001*np.cross(A,normal[3:])
