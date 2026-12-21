@@ -43,6 +43,9 @@ def trial(args):
         r.update(native_peak=float(native_j[i,u]),native_joint=int(u+36),
                  native_time=float(11.68+(i+1.5)/hz))
         np.save(work/(name+'_native.npy'),native)
+        # Save 250 Hz thumb samples for approximate clearance during tuning.
+        # Full surface checks follow at 500 Hz and at each integration step.
+        np.save(work/(name+'_probes.npy'),z['body_q'][::2,29:34])
         r['hot']=[round(float(np.sqrt((jerk[int(a*500):int(b*500)]**2).mean())),2)
                   for a,b in [(3.7,3.9),(6.3,6.68),(7.74,8.4),(10.,10.67),(11.74,12.02),(12.02,12.5)]]
         r['by_interval']=[round(float(z['slip_log'][(z['force_stats'][:,0]>=a)&(z['force_stats'][:,0]<b),0,1].sum()),5)

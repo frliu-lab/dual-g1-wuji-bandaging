@@ -193,6 +193,7 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
                       center=center_time,start=0,radius=radius,joints=29)
         for c,w in ((10.51,support_loop.ease_receiver),(17.12,support_loop.ease_tool)):
             ease_plan(nom,times+pre,dt,w,right_tripod,center=c,start=0,radius=.26,joints=29)
+    support_loop.clear_tail(nom,times+pre)
     rotation=None
     if support_loop.thumb_turn:
         from feather_thumb import PadRotation,turn
@@ -288,10 +289,14 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     pressed=0.;lock=None;pressure=[];elapsed=0.;startpay=0.
     contact=0.;leadN=radial(origin)
     phis=[]
+    uncut_projection=[]
     sheets=[];bonds=[];rows=[];diag=[];seam=-1
     prevL=0.
     prevPhase=phase[0]
     logs=[];stable=np.zeros(2)
+    # The left thumb metacarpal moves relative to the palm through only
+    # these two axes. Preserve every actual integration state for clearance.
+    cmc_history=np.empty((len(times)-warm,2))
     fourth_left=[]
     first4,stop4=[warm+round(t/dt) for t in (11.68,12.72)]
     fouls=[];ncheck=0;slip_event=np.zeros(4);max_slip=0.;peak_comp=0.;minhold=100.;min_tension=100.;max_tension=0.;peak_load=0.;weak_at=0.
@@ -369,6 +374,11 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             support_loop.guide(correction,A,normal)
             if support_loop.stretch_guide:
                 correction+=support_loop.stretch_guide*radial(phi+np.pi/2)
+            if support_loop.draw_m or support_loop.cut_angle:
+                support_loop.guide_cut(correction,A,radial(phi+np.pi/2),r[3:])
+            if support_loop.seat_m:
+                # Advance only the right tripod along the last measured blade axis.
+                correction[:3]+=support_loop.seat_m*R[:,0]
             if landing:
                 # Lead the final position by the measured settling error.
                 # All three pad targets translate together. Neither the
@@ -552,6 +562,8 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
                 mag=float(np.linalg.norm(pull))
                 if mag>peak_norm:peak_norm=mag;peak_t=time_s+pre
                 force_stats.append((time_s+pre,tension,mag,t_mem,scl,strip.extra_angle))
+            elif time_s>=7.96 and blade<11:
+                uncut_projection.append(tension)
             force+=pull
             torque+=web_torque
             if not np.isfinite(tension) or abs(tension)>10:
@@ -631,6 +643,8 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
         spin+=dt*(torque@A)/Jroll
         paid+=dt*.027*spin
         # Native-rate measurements with padding for centred third differences.
+        if j>=warm:
+            cmc_history[j-warm]=qact[36:38]
         if first4 <= j < stop4:
             fourth_left.append(qact[36:58].copy())
         if j>=warm and (j-warm)%round(.002/dt)==0:
@@ -653,6 +667,8 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     z={key:np.array(val) for key,val in zip('t x axis q fn ft tension paid angle grip depth h spin sense factor vel omega rotor stretch demand'.split(),zip(*logs))}
     z.update(drive.export())
     z['fourth_left']=np.asarray(fourth_left)
+    z['uncut_projection']=np.asarray(uncut_projection)
+    z['cmc_history']=cmc_history[:max(0,j+1-warm)]
     z['rack']=np.array(rack)
     actual_radius=np.linalg.norm((z['x']-center)-((z['x']-center)@axis)[:,None]*axis,axis=1)
     z.update(tool=np.array(carry),dynamics=np.array(dynamics),trace=np.array(trace),toolmu=toolmu,toolmass=toolmass,disturb=disturb,resistance=resistance,split=split,boost=boost,logkey=np.array(logkey),lost=lost,holdmin=holdmin,cut_time=cut_time,start_cut=start_cut,phi=np.array(phis),press=np.array(pressure),peak_start=pressed,lock=lock or -99.,startpay=startpay)

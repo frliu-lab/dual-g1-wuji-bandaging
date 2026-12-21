@@ -32,6 +32,19 @@ class TransferSupport:
     centred at slow_time. thumb_brake and mid_brake give the incoming pads
     clearance in mm. thumb_exit is a normal offset in mm for the departing
     right thumb. palm_room and carry_room are local CMC offsets in degrees.
+    release_room and finish_room are left CMC offsets in degrees at
+    roll set-down and final release. index_cushion is a fourth-transfer
+    left index pad normal offset in millimetres.
+    tail_ring and tail_pinky are right MCP flexion increments in degrees
+    during approach to the cut web. tail_pip and tail_dip straighten the
+    distal ring links in degrees to maintain clearance from the thumb.
+    tail_delay and tail_ease shift and lengthen the little finger opening
+    ramp in seconds.
+    cut_draw and cut_hold are left-hand travel in mm along the departing
+    web during blade closure and before engagement. Neither changes the
+    applied forces or cut condition. cut_tilt is in degrees, about the
+    axis perpendicular to both the reel axis and the outgoing web.
+    shear_seat advances the scissors along their closing axis in mm.
     Other blend durations use seconds.
     The legacy control path has exactly zero increments when these options are omitted.
     """
@@ -57,13 +70,20 @@ class TransferSupport:
            'thumb_return','post_reach','spare_first','spare_last','spare_free',
            'catch_lead','catch_time','catch_fade','first_track','quiet_ms','share_first',
            'follow_rim','brace_n','brace_t','brace_shift','brace_tip','seed_mm','brace_return','last_clear','start_ms','bridge_ms','late_ms','raise_clear','hold_clear','phase_seed','share_late','thumb_slow','slow_time','slow_ms','palm_room',
-           'thumb_brake','mid_brake','thumb_exit','carry_room')
+           'thumb_brake','mid_brake','thumb_exit','carry_room','release_room','finish_room','index_cushion','tail_ring','tail_pinky','tail_pip','tail_dip','cut_draw','cut_hold','cut_tilt','shear_seat','tail_delay','tail_ease')
 
     def __init__(self,params):
         self.opts={k:float(params.pop(k,0.)) for k in self.names}
         if not np.isfinite(list(self.opts.values())).all() or self.opts['extend_trim']<0.:
             raise ValueError('Invalid transfer support parameters')
         self.__dict__.update(self.opts)
+        if min(self.cut_draw,self.cut_hold)<0. or self.cut_draw+self.cut_hold>2.5:
+            raise ValueError('invalid cut draw distance')
+        if not 0.<=self.cut_tilt<=.65:
+            raise ValueError('invalid cut tilt')
+        if not -.8<=self.shear_seat<=1.:
+            raise ValueError('invalid scissors alignment')
+        self.draw_m=self.cut_angle=self.seat_m=0.
         if (not 0. <= self.thumb_return <= .45 or self.third_span <= -.086
             or self.advance_pip < 0. or self.land_span < 0. or self.catch_fade < 0.
             or not 0.<=self.slow_ms<=180. or not 0.<=self.slow_time<=8.
@@ -85,6 +105,27 @@ class TransferSupport:
         self.index_axis=0.
         self.left_axis=0.
         self.shear_relief=self.mid_touch=self.soft_touch=self.exit_arc=self.exit_index=self.open_pip=self.cushion=self.stretch_guide=0.
+
+    def clear_tail(self,nom,t):
+        """Curl the two unloaded digits while moving the right thumb up to the tail."""
+        if not (0.<=self.tail_ring<=12. and 0.<=self.tail_pinky<=17.
+                and 0.<=self.tail_pip<=12. and 0.<=self.tail_dip<=12.):
+            raise ValueError('finger curl must leave room below the joint stops')
+        if not (self.tail_ring or self.tail_pinky or self.tail_pip or self.tail_dip):
+            return
+        if not (0.<=self.tail_delay<=.24 and 0.<=self.tail_ease<=.4):
+            raise ValueError('invalid little finger reopening window')
+        from settle_plan import quintic
+        pulse=quintic((t-25.29)/.435)*quintic((26.96-t)/.46)
+        nom[:,20]+=np.deg2rad(self.tail_ring)*pulse
+        nom[:,22]-=np.deg2rad(self.tail_pip)*pulse
+        nom[:,23]-=np.deg2rad(self.tail_dip)*pulse
+        # The nominal little finger already opens quickly after tail contact.
+        # Stagger its added flexion release so the two motions do not peak together.
+        extra=self.tail_delay+self.tail_ease
+        if extra:
+            pulse=quintic((t-25.29)/.435)*quintic((26.96+extra-t)/(.46+self.tail_ease))
+        nom[:,25]+=np.deg2rad(self.tail_pinky)*pulse
 
     def ramp(self,t):
         if not self.anticipate:return np.clip((t-6.79)/.20,0.,1.)
@@ -208,6 +249,10 @@ class TransferSupport:
         # Delay the last approach until the index and adjacent pads can share load.
         if self.catch_lead:
             self.index_open+=.001*self.catch_lead*smooth((t-6.11)/.14)*smooth(((self.catch_time or 6.41)-t)/(self.catch_fade or .12))
+        # Brake normal approach before tip contact, then unwind the
+        # correction while the thumb and middle finger take their loads.
+        if self.index_cushion:
+            self.index_open+=.001*self.index_cushion*smooth((t-6.235)/.088)*smooth((6.404-t)/.073)
         self.right_arc=.001*(self.arc_right*smooth((t-.83)/.20)*smooth((1.62-t)/.5)
                              +self.arc_middle*smooth((t-1.97)/.40)*smooth((2.73-t)/.34))
         self.last_arc=.001*self.last_pull*smooth((t-6.51)/.30)*smooth((7.4-t)/.47)
@@ -250,6 +295,11 @@ class TransferSupport:
         # follows the last measured tangent; it never sets the spool pose.
         coupled=smooth((t-6.365)/.110)*smooth((6.705-t)/.170)
         self.stretch_guide=.001*self.pull_mm*coupled
+        # Maintain a small positive feed while the last columns detach.
+        self.draw_m=.001*(self.cut_draw*smooth((t-14.900)/.125)+
+                          self.cut_hold*smooth((t-14.515)/.315))*smooth((15.38-t)/.254)
+        self.cut_angle=np.deg2rad(self.cut_tilt)*smooth((t-14.69)/.18)*smooth((15.38-t)/.254)
+        self.seat_m=.001*self.shear_seat*smooth((t-14.50)/.32)*smooth((15.50-t)/.32)
         goal[2]+=self.extra_pinch*coupled
         goal[4]+=self.late_share*smooth((t-6.34)/.075)*smooth((6.62-t)/.115)*smooth(stable[0]/.08)
         if not 1.55<t<7.96:return
@@ -317,6 +367,15 @@ class TransferSupport:
         if self.exit_index:delta[41]+=np.deg2rad(self.exit_index)
         if self.ring:delta[49]-=np.deg2rad(self.ring)
         if self.middle:delta[45]-=np.deg2rad(self.middle)
+
+    def guide_cut(self,correction,A,tangent,arm):
+        # Small-angle correction at the three target pads, not at the reel.
+        # Keep the last uncut edge on the positive axial side extended.
+        if self.cut_angle:
+            v=np.cross(A,tangent)
+            correction[3:]+=self.cut_angle*np.cross(v/np.linalg.norm(v),arm)
+        if self.draw_m:
+            correction[3:]+=self.draw_m*tangent
 
     def guide(self,correction,A,normal):
         if self.pivot:
