@@ -27,6 +27,22 @@ def trial(args):
         from reserve_evidence import highband
         jerk=np.diff(z['q'][:,36:58],3,axis=0)*500**3
         r['band']=highband(jerk)
+        clock=(np.arange(len(jerk))+1.5)/500
+        fourth=np.where((clock>=11.70)&(clock<12.70),np.abs(jerk).max(axis=1),0.)
+        k=int(fourth.argmax())
+        r.update(j4=float(fourth[k]),time4=float(clock[k]),joint4=int(36+np.abs(jerk[k]).argmax()),
+                 index4=float(np.abs(jerk[5899:6000,5:9]).max()),
+                 middle4=float(np.abs(jerk[5899:6000,9:13]).max()))
+        native=z['fourth_left']
+        hz=round(1/float(z['dt']))
+        np.testing.assert_array_equal(native[::hz//500],z['q'][5840:6360,36:58])
+        native_j=np.abs(np.diff(native,3,axis=0))*hz**3
+        native_j[:round(.02*hz)-1]=0.
+        native_j[round(1.02*hz)-1:]=0.
+        i,u=np.unravel_index(native_j.argmax(),native_j.shape)
+        r.update(native_peak=float(native_j[i,u]),native_joint=int(u+36),
+                 native_time=float(11.68+(i+1.5)/hz))
+        np.save(work/(name+'_native.npy'),native)
         r['hot']=[round(float(np.sqrt((jerk[int(a*500):int(b*500)]**2).mean())),2)
                   for a,b in [(3.7,3.9),(6.3,6.68),(7.74,8.4),(10.,10.67),(11.74,12.02),(12.02,12.5)]]
         r['by_interval']=[round(float(z['slip_log'][(z['force_stats'][:,0]>=a)&(z['force_stats'][:,0]<b),0,1].sum()),5)

@@ -28,6 +28,10 @@ class TransferSupport:
     the two tips tangentially, brace_shift and brace_tip move the middle
     pad and thumb axially, and brace_return offsets the index (all mm).
     share_late redistributes normal load in N.
+    thumb_slow changes the fourth approach in mm with a slow_ms return
+    centred at slow_time. thumb_brake and mid_brake give the incoming pads
+    clearance in mm. thumb_exit is a normal offset in mm for the departing
+    right thumb. palm_room and carry_room are local CMC offsets in degrees.
     Other blend durations use seconds.
     The legacy control path has exactly zero increments when these options are omitted.
     """
@@ -52,7 +56,8 @@ class TransferSupport:
            'catch_in','donor_axis','land_span','land_end','clear_mp','late_share',
            'thumb_return','post_reach','spare_first','spare_last','spare_free',
            'catch_lead','catch_time','catch_fade','first_track','quiet_ms','share_first',
-           'follow_rim','brace_n','brace_t','brace_shift','brace_tip','seed_mm','brace_return','last_clear','start_ms','bridge_ms','late_ms','raise_clear','hold_clear','phase_seed','share_late')
+           'follow_rim','brace_n','brace_t','brace_shift','brace_tip','seed_mm','brace_return','last_clear','start_ms','bridge_ms','late_ms','raise_clear','hold_clear','phase_seed','share_late','thumb_slow','slow_time','slow_ms','palm_room',
+           'thumb_brake','mid_brake','thumb_exit','carry_room')
 
     def __init__(self,params):
         self.opts={k:float(params.pop(k,0.)) for k in self.names}
@@ -61,6 +66,7 @@ class TransferSupport:
         self.__dict__.update(self.opts)
         if (not 0. <= self.thumb_return <= .45 or self.third_span <= -.086
             or self.advance_pip < 0. or self.land_span < 0. or self.catch_fade < 0.
+            or not 0.<=self.slow_ms<=180. or not 0.<=self.slow_time<=8.
             or (self.tip_rise or .113)+self.third_fade<=0.):
             raise ValueError('invalid left finger blend timing')
         if (not -.1<=self.phase_seed<=.2 or self.brace_n<=-1. or
@@ -78,7 +84,7 @@ class TransferSupport:
         self.brace_arc=self.brace_shift_now=self.brace_tip_now=0.
         self.index_axis=0.
         self.left_axis=0.
-        self.shear_relief=self.soft_touch=self.exit_arc=self.exit_index=self.open_pip=self.cushion=self.stretch_guide=0.
+        self.shear_relief=self.mid_touch=self.soft_touch=self.exit_arc=self.exit_index=self.open_pip=self.cushion=self.stretch_guide=0.
 
     def ramp(self,t):
         if not self.anticipate:return np.clip((t-6.79)/.20,0.,1.)
@@ -99,9 +105,21 @@ class TransferSupport:
         self.exit_index+=self.post_reach*smooth((t-4.962)/.105)*smooth((5.272-t)/.122)*smooth(stable[0]/.08)
         self.cushion=self.touch_right*.001*smooth((t-4.341)/.054)*smooth((4.486-t)/.068)
         self.soft_touch=self.soft_arrival*.001*smooth((t-6.305)/.035)*smooth((6.402-t)/.044)
+        # Approach the roll slightly earlier, smoothly easing outward
+        # before first thumb load. Positive offsets are outward (mm).
+        if self.thumb_slow:
+            width=.001*(self.slow_ms or 54.)
+            self.soft_touch-=.001*self.thumb_slow*smooth((t-6.20)/.080)*smooth(((self.slow_time or 6.345)+.5*width-t)/width)
+        # Alternatively start the outward ramp only near touchdown, and
+        # ease the middle finger before closure to redistribute the impulse.
+        self.soft_touch+=.001*self.thumb_brake*smooth((t-6.314)/.066)*smooth((6.516-t)/.121)
+        self.mid_touch=.001*self.mid_brake*smooth((t-6.245)/.078)*smooth((6.414-t)/.074)
         leave=smooth((u-.755-self.start_lift)/.086)*smooth((1.06-u)/.115)
         approach=smooth((u-2.05)/.125)*smooth((2.37+self.lead_left-u)/.105)
         self.thumb_open=.001*self.thumb_float*smooth((t-3.78)/.24)*smooth((4.34-t)/.19)
+        # Preserve the donor contact interlock during the last withdrawal.
+        if self.thumb_exit:
+            self.thumb_open+=.001*self.thumb_exit*smooth((t-6.674)/.080)*smooth((6.918-t)/.12)*smooth(stable[1]/.08)
         flare=self.flare_left*smooth((u-.819)/.069)*smooth((1.105-u)/.167)
         extra=self.return_lift if t>4. else 0.
         if t>4.:
@@ -307,6 +325,7 @@ class TransferSupport:
             correction[:3]-=self.pivot*self.tilt*np.array([0,.247,-.247])[:,None]*normal[4]
         if self.exit_arc:correction[5]+=self.exit_arc*normal[5]
         if self.cushion:correction[1]+=self.cushion*normal[1]
+        if self.mid_touch:correction[5]+=self.mid_touch*normal[5]
         if self.soft_touch:correction[3]+=self.soft_touch*normal[3]
         if self.shear_relief:
             correction[3:]+=self.shear_relief*np.array([-.018,-.105,.123])[:,None]*.001*np.cross(A,normal[3:])

@@ -82,6 +82,8 @@ def prepare(nom,t,dt,kinematics,ctrl):
         windows+=ctrl.spare_first*pulse(5.97,6.29,7.52,7.70)
         windows+=ctrl.spare_free*pulse(10.67,10.88,11.38,11.64)
         windows+=ctrl.spare_last*pulse(11.43,11.67,12.36,12.63)
+        windows+=getattr(ctrl,"palm_room",0.)*pulse(10.19,10.40,10.49,10.64)
+        windows+=getattr(ctrl,"carry_room",0.)*pulse(3.88,4.28,4.93,5.20)
         windows+=ctrl.raise_clear*pulse(4.77,5.09,5.36,5.59)
         windows+=ctrl.hold_clear*pulse(21.12,21.88,22.85,23.49)
         windows+=ctrl.last_clear*pulse(12.93,13.29,13.78,14.20)

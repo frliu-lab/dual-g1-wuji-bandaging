@@ -292,6 +292,8 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     prevL=0.
     prevPhase=phase[0]
     logs=[];stable=np.zeros(2)
+    fourth_left=[]
+    first4,stop4=[warm+round(t/dt) for t in (11.68,12.72)]
     fouls=[];ncheck=0;slip_event=np.zeros(4);max_slip=0.;peak_comp=0.;minhold=100.;min_tension=100.;max_tension=0.;peak_load=0.;weak_at=0.
     if inspect:m.geom_margin[:]=0
     tactile=np.zeros(6)
@@ -628,6 +630,9 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
                     fouls.append((-float(c.dist)*1000,float(time_s),*[label(g) for g in c.geom]))
         spin+=dt*(torque@A)/Jroll
         paid+=dt*.027*spin
+        # Native-rate measurements with padding for centred third differences.
+        if first4 <= j < stop4:
+            fourth_left.append(qact[36:58].copy())
         if j>=warm and (j-warm)%round(.002/dt)==0:
             phis.append(phi)
             carry.append(np.r_[data[:13],float(held)])
@@ -647,6 +652,7 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     if not logs:raise RuntimeError('lost at settling')
     z={key:np.array(val) for key,val in zip('t x axis q fn ft tension paid angle grip depth h spin sense factor vel omega rotor stretch demand'.split(),zip(*logs))}
     z.update(drive.export())
+    z['fourth_left']=np.asarray(fourth_left)
     z['rack']=np.array(rack)
     actual_radius=np.linalg.norm((z['x']-center)-((z['x']-center)@axis)[:,None]*axis,axis=1)
     z.update(tool=np.array(carry),dynamics=np.array(dynamics),trace=np.array(trace),toolmu=toolmu,toolmass=toolmass,disturb=disturb,resistance=resistance,split=split,boost=boost,logkey=np.array(logkey),lost=lost,holdmin=holdmin,cut_time=cut_time,start_cut=start_cut,phi=np.array(phis),press=np.array(pressure),peak_start=pressed,lock=lock or -99.,startpay=startpay)
@@ -668,5 +674,3 @@ def review(z):
     for k in ['body_peaks','body_peak_times','body_min','body_min_times']:print(k,z[k].round(7))
     print('drive',z['drive_peaks'],'stops',z['limits_hit']);print('end',z['t'][-1],'hold',z['holdmin'],'lost',z['lost'],'range',z['tension_low'],z['tension_high'],'slip',z['max_loaded_axial_mm'],'dev',np.max(np.linalg.norm(z['x']-z['logkey'][:,3:6],axis=1))*1000,'bad',z['bad_pairs'],'lock',z['lock'])
 if __name__=='__main__':review(simulate(end=-1.))
-
-
