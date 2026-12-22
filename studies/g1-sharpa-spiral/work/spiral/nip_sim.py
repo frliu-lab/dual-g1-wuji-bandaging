@@ -202,7 +202,7 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     release_trace=[]
     dense_web=[]
     dense_rows=[]
-    drive=Drive(dt,nom,**params)
+    drive=Drive(dt,nom,**params,**{k:support_loop.opts[k] for k in support_loop.servo_options})
     drive.touch_ms=support_loop.touch_ms
     drive.rate_damping=support_loop.rate_damping
     skip=round(.04/dt)
@@ -430,7 +430,10 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             if support_loop.spread_wrist:support_loop.distribute(direction,time_s,A,normal,Qcmd)
             support_loop.finger_target(Qcmd)
             if rotation:rotation.project(q,Qcmd,turn(time_s,support_loop.thumb_turn))
-        Q1+=dt/(.0015+dt)*(Qcmd-Q1)
+        if support_loop.open_lag_ms:
+            support_loop.approach_target(Q1,Qcmd,dt,time_s+pre)
+        else:
+            Q1+=dt/(.0015+dt)*(Qcmd-Q1)
         Q+=dt/(.0025+dt)*(Q1-Q)
         target=np.clip(q+Q,lo+.00018,hi-.00018)
         target[41]=max(target[41],lo[41]+.00085)

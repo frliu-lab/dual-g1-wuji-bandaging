@@ -94,12 +94,20 @@ class TransferSupport:
     # Normal approach shaping in mm. The clock starts at winding onset.
     names+=('index_standoff','index_seat','middle_float','palm_sweep')
     names+=('middle_travel','middle_lead_ms','lift_room','cradle_room')
+    # These gains act on the motor requests, never the physical contact loads.
+    servo_options=('release_damping','release_blend','parking_damping','cut_damping','withdraw_damping')
+    names+=servo_options
+    names+=('open_lag_ms',)
+
 
     def __init__(self,params):
         self.opts={k:float(params.pop(k,0.)) for k in self.names}
         if not np.isfinite(list(self.opts.values())).all() or self.opts['extend_trim']<0.:
             raise ValueError('Invalid transfer support parameters')
         self.__dict__.update(self.opts)
+        if not (0. <= self.open_lag_ms <= 12. and 0. <= self.release_blend <= 1.
+                and all(0. <= self.opts[g] <= 1.30 for g in self.servo_options)):
+            raise ValueError('invalid unload feedback settings')
         if (abs(self.middle_travel)>.50 or abs(self.middle_lead_ms)>40.
                 or not 0.<=self.lift_room<=.08 or not 0.<=self.cradle_room<=.08):
             raise ValueError('invalid middle travel or thumb lift clearance')
@@ -511,6 +519,17 @@ class TransferSupport:
         if self.align:
             correction[1]+=self.align*A
             correction[2]-=self.spread_ratio*self.align*A
+
+    def approach_target(self,state,command,dt,t):
+        """Extend the command time constant only for opening the left index and middle."""
+        u=t-(10.451 if t>=9. else 6.461)
+        if not 0.<u<.204:
+            state+=dt/(.0015+dt)*(command-state)
+            return
+        extra=.001*self.open_lag_ms*smooth(u/.016)*smooth((.204-u)/.102)
+        delta=dt/(.0015+dt)*(command-state)
+        delta[41:49]*=(.0015+dt)/(.0015+dt+extra)
+        state+=delta
 
     def export(self):
         return dict(**self.opts,receiver_log=np.asarray(self.log))

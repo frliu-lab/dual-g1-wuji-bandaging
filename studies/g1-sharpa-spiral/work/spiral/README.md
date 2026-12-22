@@ -1,5 +1,7 @@
 # Video retargeting · Single G1 with two Sharpa Wave hands
 
+**Sharpa · 全程左手平顺性与剪断前张力** | [双步长复核](ELM_CN.md) | [手部特写](../../outputs/video_retarget/feed/elmd0_verified/Grip.mp4) | [完整包扎](../../outputs/video_retarget/feed/elmd0_verified/G1_Sharpa_spiral.mp4)
+
 **Sharpa · 第四次交接的指尖冲击** | [双步长对照](DAWN_CN.md) | [手部与剪切特写](../../outputs/video_retarget/feed/oakk1_verified/Grip.mp4) | [完整包扎](../../outputs/video_retarget/feed/oakk1_verified/G1_Sharpa_spiral.mp4) | [仿真验收](../../outputs/video_retarget/feed/oakk1_dawn.json)
 
 **Sharpa · 右食指卸力与剪断前张力** | [双步长对照](CEDRON_CN.md) | [手部与剪切特写](../../outputs/video_retarget/feed/pinec0_verified/Grip.mp4) | [完整包扎](../../outputs/video_retarget/feed/pinec0_verified/G1_Sharpa_spiral.mp4) | [仿真验收](../../outputs/video_retarget/feed/pinec0_cedron.json)

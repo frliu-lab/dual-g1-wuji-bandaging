@@ -2,7 +2,9 @@
 from finger_dynamics import *
 from wbc_balance import Balance,dv
 class WholeDrive(Drive):
-    def __init__(self,dt,nominal,rate=100.,freq=150.,posture=65.,knee=.38,push=0.,**kw):
+    def __init__(self,dt,nominal,rate=100.,freq=150.,posture=65.,knee=.38,push=0.,
+                 release_damping=0.,release_blend=0.,parking_damping=0.,cut_damping=0.,
+                 withdraw_damping=0.,**kw):
         super().__init__(dt,nominal,**kw)
         d.qpos[:]=m.qpos0
         d.qpos[qidx]=nominal[0]
@@ -19,6 +21,15 @@ class WholeDrive(Drive):
         self.touch_state=np.zeros(22)
         self.rate_damping=0.
         self.rate_state=np.zeros(22)
+        self.release_damping=release_damping
+        self.release_blend=release_blend
+        self.parking_damping=parking_damping
+        self.cut_damping=cut_damping
+        self.withdraw_damping=withdraw_damping
+        self.extra_control=any((release_damping,release_blend,parking_damping,cut_damping,withdraw_damping))
+        if not (all(0. <= g <= 1.30 for g in (release_damping,parking_damping,cut_damping,withdraw_damping))
+                and 0. <= release_blend <= 1.):
+            raise ValueError('invalid release control gains')
         self.torso=m.body('torso_link').id
     def pose(self,command):
         self.target=command[fi]
@@ -76,7 +87,7 @@ class WholeDrive(Drive):
         rate=self.ffvel[j]
         fr=m.dof_frictionloss[fv]*np.tanh(self.speed/.07)+m.dof_damping[fv]*self.speed
         act=base_load+block@np.clip(self.ffacc[j],-95.,95.)+fr*.97+self.kp*err+kd*(rate-self.speed)+touch
-        if self.rate_damping:
+        if self.rate_damping or self.extra_control:
             self.damp_receiver(act,rate-self.speed,kd,j*dt-.12)
         motor=np.clip(act,-self.cap,self.cap)
         # Finger reaction prediction is causal. The plant sees the actual wrenches.
@@ -115,6 +126,18 @@ class WholeDrive(Drive):
         if 11.56<t<12.96:
             w=smooth((t-11.56)/.14)*smooth((12.96-t)/.26)
             act[22:]+=w*self.rate_damping*kd[22:]*(e-self.rate_state)
+        if getattr(self,'extra_control',False):
+            gain=self.release_damping*release_window(t)
+            if self.withdraw_damping:
+                u=t-(10.451 if t>=9. else 6.461)
+                if 0.<u<.25:
+                    gain+=self.withdraw_damping*smooth(u/.018)*smooth((.25-u)/.10)
+            if 23.95<t<24.52:
+                gain+=self.parking_damping*smooth((t-23.95)/.15)*smooth((24.52-t)/.18)
+            if 20.30<t<20.82:
+                gain+=self.cut_damping*smooth((t-20.30)/.17)*smooth((20.82-t)/.16)
+            if gain:
+                act[22:]+=gain*kd[22:]*(e-self.rate_state)
 
     def shape_touch(self,touch,t):
         # The 500 Hz sample is held, but feed its cancellation torque into
@@ -125,9 +148,20 @@ class WholeDrive(Drive):
         if 11.56<t<12.96:
             w=smooth((t-11.56)/.14)*smooth((12.96-t)/.26)
             x+=w*(self.touch_state-x)
+        elif getattr(self,'release_blend',0.):
+            x+=self.release_blend*release_window(t)*(self.touch_state-x)
 
     def export(self):
         z=super().export()
         z.update(self.controller.export())
         z.update(push=self.push,arm_ref=np.array(self.ref_log),stance_q=self.controller.initial)
         return z
+
+
+def release_window(t):
+    """Weight for the two left-hand unloads. No overlap with the last catch."""
+    from winding_support import smooth
+    u=t-4. if t>=9. else t
+    if not 6.30<u<6.74:
+        return 0.
+    return smooth((u-6.30)/.10)*smooth((6.74-u)/.16)
