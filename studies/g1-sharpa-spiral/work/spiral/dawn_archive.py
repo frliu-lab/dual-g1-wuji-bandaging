@@ -1,0 +1,105 @@
+"""Replay both releases and verify the plotted values and all requested movies."""
+import argparse
+import hashlib
+
+import numpy as np
+
+import cedron_archive as prior
+from dawn_touch import record
+from dawn_evidence import BASE, HZ, ROOT, WINDOW, fine_peak_change, read, require, verify
+
+MOVIES = (
+    ('grip', 'Grip.mp4', 500, 0),
+    ('robot', 'G1_Sharpa_spiral.mp4', 800, 0),
+    ('grip', 'Sharpa_grip_release.mp4', 500, 0),
+    ('robot', 'Sharpa_WBC.mp4', 800, 0),
+    ('sync', 'Human_G1_Sharpa_WBC.mp4', 800, 200),
+    ('sync', 'Human_G1_Sharpa_sync_8s.mp4', 200, 200),
+    ('transfer', 'Human_G1_Sharpa_transfer.mp4', 160, 160),
+)
+
+
+def peak_label(item, report):
+    require(item['fine_peak_change_pct'] == report['fine_peak_change_pct']
+            == fine_peak_change(report) < 0., 'fine peak change')
+
+
+def chart(qa, report):
+    require(qa['trial'] == report['case'] and qa['baseline'] == report['baseline'] == BASE
+            and qa['clips'] == prior.CLIPS
+            and sum(round(100 * (b - a)) for a, b in qa['clips']) == 500
+            and tuple(qa['fourth_window_s']) == WINDOW and qa['steps_ms'] == [.5, .25]
+            and tuple(qa['native_samples']) == HZ
+            and qa['jerk_hz'] == qa['slip_hz'] == qa['tension_hz'] == list(HZ)
+            and qa['gap_window_s'] == [0., 32.] and qa['gap_hz'] == 500
+            and qa['slip_window_s'] == qa['tension_window_s'] == [5.6, 13.56]
+            and qa['slip_pad'] == 'right_index' and qa['displayed_dt_ms'] == .50
+            and tuple(qa['jerk_window_s']) == WINDOW and qa['trough_half_span_ms'] == 10
+            and qa['jerk_measure'] == 'peak_and_rms_left_22', 'comparison metadata')
+    peak_label(qa, report)
+    prior.middle_chart(qa, report)
+    prior.overlays(qa, report)
+    prior.tail_chart(qa, report)
+    limits, troughs = [], []
+    for role, case in (('before', BASE), ('after', report['case'])):
+        values = qa[role]
+        require(values['retreat_mm'] == [p[role + '_retreat']['travel_mm'] for p in report['pairs']]
+                and values['touchdown'] == [p[role+'_touchdown'] for p in report['pairs']],
+                'pad motion or index contact')
+        with (np.load(ROOT / (case + '_poise.npz')) as forces,
+              np.load(ROOT / (case + '_catch.npz')) as angles):
+            for hz, suffix, pair, view, curve in zip(HZ, ('', 'Half'), report['pairs'],
+                                                     values['native'], values['troughs_N'], strict=True):
+                name = case + suffix
+                row = pair[role]
+                require(view['hz'] == hz and view['min_N'] == row['min_N']
+                        and abs(view['tension_s'] - pair[role + '_load']['time_s']) < 1.e-9
+                        and view['gap_mm'] == row['gap_mm'] and view['gap_s'] == row['gap_s']
+                        and abs(view['right_index_mm'] - row['path_mm'][1]) < 1.e-9
+                        and view['peak'] == pair[role + '_native'], 'comparison chart data')
+                prior.check_trough(curve, forces[name + '_force'], hz)
+                troughs.extend(curve)
+                limits.append(prior.jerk_limits(angles[name], hz, view['peak']))
+    require(qa['trough_limits_N'] == [np.floor(10 * min(troughs)) / 10,
+                                      np.ceil(10 * max(troughs)) / 10], 'trough chart scale')
+    for index, label, width in ((0, 'peak', 5000.), (1, 'rms', 1000.)):
+        end = max(row[index] for row in limits)
+        require(qa[label + '_limit_rad_s3'] == width * max(1., np.ceil(end / width)),
+                label + ' chart scale')
+
+
+def transfer(item, report, overlap):
+    prior.transfer(item, report, overlap)
+    peak_label(item, report)
+    require(item['slip_window_s'] == [5.6, 13.56] and item['slip_hz'] == list(HZ)
+            and item['precut_start_s'] == 13.56 and item['precut_hz'] == list(HZ)
+            and item['precut_display_unit'] == 'mN', 'transfer timing or force unit')
+
+
+def validate(key, local=False):
+    report = verify(key)
+    record(key)
+    folder = ROOT / (key + '_verified')
+    grip = read(key + '_verified/grip_checks')
+    chart(grip, report)
+    for i, (label, filename, frames, matches) in enumerate(MOVIES if local else MOVIES[:2]):
+        rows = grip['files'] if label == 'grip' else read(key + '_verified/' + label + '_checks')
+        item, = [r for r in rows if r['file'] == filename]
+        size = [960, 540] if i < 2 else [1920, 1080]
+        require(item['frames'] == frames and item['fps'] == 25 and item['size'] == size
+                and item['min_panel_mean'] > 40. and item['min_panel_std'] > 10.
+                and item['source_matches'] == matches
+                and (not matches or 0 <= item['worst_source_frame_mae'] < 9.)
+                and hashlib.sha256((folder / filename).read_bytes()).hexdigest() == item['sha256'],
+                filename)
+        if label == 'transfer':
+            transfer(item, report, read(key + '_audit')['overlaps_s'][3])
+        print(filename, frames, 'frames verified')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('key')
+    parser.add_argument('--local-reference', action='store_true')
+    args = parser.parse_args()
+    validate(args.key, args.local_reference)
