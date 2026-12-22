@@ -380,9 +380,9 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
                 correction+=support_loop.stretch_guide*radial(phi+np.pi/2)
             if support_loop.draw_m or support_loop.cut_angle:
                 support_loop.guide_cut(correction,A,radial(phi+np.pi/2),r[3:])
-            if support_loop.seat_m:
+            if support_loop.seat_m or support_loop.handle_m:
                 # Advance only the right tripod along the last measured blade axis.
-                correction[:3]+=support_loop.seat_m*R[:,0]
+                support_loop.guide_shear(correction,R[:,0])
             if landing:
                 # Lead the final position by the measured settling error.
                 # All three pad targets translate together. Neither the

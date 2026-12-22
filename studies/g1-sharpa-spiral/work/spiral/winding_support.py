@@ -44,7 +44,9 @@ class TransferSupport:
     web during blade closure and before engagement. Neither changes the
     applied forces or cut condition. cut_tilt is in degrees, about the
     axis perpendicular to both the reel axis and the outgoing web.
+    cut_finish reserves part of the draw, in mm, for the end of closure.
     shear_seat advances the scissors along their closing axis in mm.
+    shear_lag briefly holds the moving handle back in mm before closing.
     thumb_space is an extra CMC abduction offset in degrees. touch_ms is
     the time constant (ms) of the receiver torque compensation. offload_mm
     eases the departing index axially. middle_yield is a radial offset
@@ -55,6 +57,7 @@ class TransferSupport:
     rate_damping adds a fraction of nominal velocity damping on the
     fast component of left finger tracking error during handover.
     first_travel and third_travel are axial right index excursions in mm.
+    release_follow is the axial retreat (mm) during the second transfer.
     takeup_arc is the right tripod's tangential correction in mm on
     approach to the fourth transfer, gated by the sensed web tension.
     middle_travel is the fourth receiver middle pad's axial excursion (mm).
@@ -87,7 +90,7 @@ class TransferSupport:
            'follow_rim','brace_n','brace_t','brace_shift','brace_tip','seed_mm','brace_return','last_clear','start_ms','bridge_ms','late_ms','raise_clear','hold_clear','phase_seed','share_late','thumb_slow','slow_time','slow_ms','palm_room',
            'thumb_brake','mid_brake','thumb_exit','carry_room','release_room','finish_room','index_cushion','tail_ring','tail_pinky','tail_pip','tail_dip','cut_draw','cut_hold','cut_tilt','shear_seat','tail_delay','tail_ease','thumb_space','touch_ms','offload_mm','middle_yield','share_extend','middle_arc','index_arc','rate_damping')
 
-    names+=('first_travel','third_travel','takeup_arc')
+    names+=('first_travel','third_travel','takeup_arc','release_follow','cut_finish','shear_lag')
     # Normal approach shaping in mm. The clock starts at winding onset.
     names+=('index_standoff','index_seat','middle_float','palm_sweep')
     names+=('middle_travel','middle_lead_ms','lift_room','cradle_room')
@@ -103,6 +106,8 @@ class TransferSupport:
         if (max(abs(self.index_standoff),abs(self.index_seat),abs(self.middle_float))>.55
                 or not 0.<=self.palm_sweep<=.08):
             raise ValueError('invalid receiving hand clearance')
+        if not 0. <= self.release_follow <= .40:
+            raise ValueError('invalid second transfer retreat')
         if max(abs(self.first_travel),abs(self.third_travel))>.55 or abs(self.takeup_arc)>.45:
             raise ValueError('invalid transfer travel')
         self.roll_adjust=0.
@@ -116,11 +121,15 @@ class TransferSupport:
             raise ValueError('invalid pad approach')
         if min(self.cut_draw,self.cut_hold)<0. or self.cut_draw+self.cut_hold>2.5:
             raise ValueError('invalid cut draw distance')
+        if not 0. <= self.cut_finish <= min(self.cut_draw,.45):
+            raise ValueError('invalid final draw')
         if not 0.<=self.cut_tilt<=.65:
             raise ValueError('invalid cut tilt')
         if not -.8<=self.shear_seat<=1.:
             raise ValueError('invalid scissors alignment')
-        self.draw_m=self.cut_angle=self.seat_m=0.
+        if not 0. <= self.shear_lag <= .90:
+            raise ValueError('invalid closing lead-in')
+        self.draw_m=self.cut_angle=self.seat_m=self.handle_m=0.
         if (not 0. <= self.thumb_return <= .45 or self.third_span <= -.086
             or self.advance_pip < 0. or self.land_span < 0. or self.catch_fade < 0.
             or not 0.<=self.slow_ms<=180. or not 0.<=self.slow_time<=8.
@@ -266,6 +275,11 @@ class TransferSupport:
         if self.offload_mm:
             # Withdraw along the spool axis only once the opposite tripod has loaded.
             self.index_axis-=.001*self.offload_mm*smooth((t-6.55)/.132)*smooth((6.985-t)/.162)*smooth(stable[1]/.080)
+        if self.release_follow and 2.498 < t < 2.917:
+            # Ease the positive axial recoil of the donor pad as it unloads.
+            # Wait for the opposite tripod and return only after opening.
+            phase=smooth((t-2.498)/.127)*smooth((2.917-t)/.178)
+            self.index_axis-=.001*self.release_follow*phase*smooth(stable[1]/.080)
         # The receiver tends to lag the advancing rim as the donor lets go.
         # Lead during its loaded part, then unwind over the longer carry.
         travel=self.first_travel if t<4. else self.third_travel
@@ -365,10 +379,14 @@ class TransferSupport:
         coupled=smooth((t-6.365)/.110)*smooth((6.705-t)/.170)
         self.stretch_guide=.001*self.pull_mm*coupled
         # Maintain a small positive feed while the last columns detach.
-        self.draw_m=.001*(self.cut_draw*smooth((t-14.900)/.125)+
+        self.draw_m=.001*((self.cut_draw-self.cut_finish)*smooth((t-14.900)/.125)+
+                          self.cut_finish*smooth((t-14.955)/.070)+
                           self.cut_hold*smooth((t-14.515)/.315))*smooth((15.38-t)/.254)
         self.cut_angle=np.deg2rad(self.cut_tilt)*smooth((t-14.69)/.18)*smooth((15.38-t)/.254)
         self.seat_m=.001*self.shear_seat*smooth((t-14.50)/.32)*smooth((15.50-t)/.32)
+        # Retain a little more travel for the index and middle fingers
+        # near closure. The thumb still follows the fixed handle.
+        self.handle_m=.001*self.shear_lag*smooth((t-14.82)/.120)*smooth((15.013-t)/.056)
         goal[2]+=self.extra_pinch*coupled
         goal[4]+=self.late_share*smooth((t-6.34)/.075)*smooth((6.62+self.share_extend-t)/.115)*smooth(stable[0]/.08)
         if not 1.55<t<7.96:return
@@ -442,6 +460,10 @@ class TransferSupport:
         if self.exit_index:delta[41]+=np.deg2rad(self.exit_index)
         if self.ring:delta[49]-=np.deg2rad(self.ring)
         if self.middle:delta[45]-=np.deg2rad(self.middle)
+
+    def guide_shear(self,correction,closing):
+        correction[:3]+=self.seat_m*closing
+        correction[1:3]-=self.handle_m*closing
 
     def guide_cut(self,correction,A,tangent,arm):
         # Small-angle correction at the three target pads, not at the reel.
