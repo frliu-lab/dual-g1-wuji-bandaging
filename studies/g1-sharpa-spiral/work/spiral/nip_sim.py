@@ -342,7 +342,7 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             scl+=.002/(.002+.018)*(max(.54,target_share)-scl)
             goal*=scl
             support_loop.load(time_s,t_mem,goal,stable)
-            if support_loop.arrival_trim and 6.283<time_s<6.325:
+            if (support_loop.arrival_trim or support_loop.late_arrival or support_loop.late_thumb) and 6.283<time_s<6.458:
                 support_loop.approach_clearance(time_s,release_trace[-round(.002/dt)][3])
             if catch or trim_force:
                 # Preserve axial traction when one hand releases and the

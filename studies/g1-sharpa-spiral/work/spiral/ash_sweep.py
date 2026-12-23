@@ -45,19 +45,19 @@ def results(name, config):
     return row
 
 
-def report(cases, keys, selected):
-    base = cases[BASE]
+def report(cases, keys, selected, *, baseline=BASE, suffix='_ash'):
+    base = cases[baseline]
     rows = []
     for k in keys:
-        require(k != BASE, 'cannot include the baseline in new trials')
+        require(k != baseline, 'cannot include the baseline in new trials')
         diff = {a:b for a,b in cases[k].items() if base.get(a)!=b}
         tests = [results(k+suffix,cases[k]) for suffix in ('','Half')]
         require(any('dt' in t for t in tests), 'missing trials')
         rows.append(dict(case=k, delta=diff, tests=tests))
-    require(selected in keys and read(selected+'_ash')['passed'], 'uncertified result')
+    require(selected in keys and read(selected+suffix)['passed'], 'uncertified result')
     pick = next(row for row in rows if row['case']==selected)
     require(all(r['complete_log'] and r['complete_config'] for r in pick['tests']), 'incomplete winner')
-    return dict(chosen=selected,baseline=BASE,
+    return dict(chosen=selected,baseline=baseline,
                 meaning='13.6 s screen. Full logs use 32 s, 500 Hz left finger RMS and native precut minimum. '
                         'Not run indicates a grid skipped after its counterpart failed or was not selected for pairing. '
                         'Only the release files establish acceptance.',trials=rows)

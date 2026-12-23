@@ -98,7 +98,7 @@ class TransferSupport:
     servo_options=('release_damping','release_blend','parking_damping','cut_damping','withdraw_damping',
                    'first_soft','third_soft','index_soft','unload_feed','unload_blend')
     names+=servo_options
-    names+=('open_lag_ms','arrival_trim')
+    names+=('open_lag_ms','arrival_trim','arrival_gate','return_room','late_arrival','late_thumb')
 
 
     def __init__(self,params):
@@ -122,6 +122,11 @@ class TransferSupport:
             raise ValueError('invalid transfer travel')
         if not 0.<=self.arrival_trim<=4.:
             raise ValueError('invalid approach gain')
+        if not (0.<=self.return_room<=.08 and (self.arrival_gate==0. or .64<=self.arrival_gate<=.85)):
+            raise ValueError('invalid fourth approach or thumb offset')
+        if not (0.<=self.late_arrival<=4. and abs(self.late_thumb)<=1.):
+            raise ValueError('invalid late grasp adjustment')
+        self.late_error=0.
         self.arrival_error=0.
         self.roll_adjust=0.
         if not (0.<=self.thumb_space<=.12 and 0.<=self.touch_ms<=2.5 and
@@ -488,11 +493,19 @@ class TransferSupport:
             correction[3:]+=self.draw_m*tangent
 
     def approach_clearance(self,t,gap_mm):
-        # At entry to the final approach, keep a 0.73 mm lead-in.
+        # At entry to the final approach, use the measured lead-in.
         # The gap estimate at the previous tactile tick uses measured finger
         # and reel positions. No current or future contact is used.
         if abs(t-6.284)<.0001:
-            self.arrival_error=np.clip(.730-gap_mm,0.,.080)
+            self.arrival_error=np.clip((self.arrival_gate or .730)-gap_mm,0.,.080)
+            # If the roll is farther away, take up part of the remaining
+            # gap and ease back before contact. All distances in mm.
+            self.late_error=np.clip(gap_mm-.760,0.,.025)
+        if self.late_error:
+            reach=smooth((t-6.284)/.008)*smooth((6.308-t)/.015)
+            self.index_open-=.001*self.late_arrival*self.late_error*reach
+            thumb=smooth((t-6.335)/.044)*smooth((6.458-t)/.065)
+            self.soft_touch+=.001*self.late_thumb*self.late_error*thumb
         if self.arrival_error:
             shape=smooth((t-6.284)/.008)*smooth((6.325-t)/.026)
             self.index_open+=.001*self.arrival_trim*self.arrival_error*shape

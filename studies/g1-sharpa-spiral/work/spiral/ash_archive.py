@@ -32,8 +32,8 @@ def peak_label(item, report):
                                                          - pair['before_solver_gap_mm']), 'overlay deltas')
 
 
-def chart(qa, report):
-    require(qa['trial'] == report['case'] and qa['baseline'] == report['baseline'] == BASE
+def chart(qa, report, baseline=BASE):
+    require(qa['trial'] == report['case'] and qa['baseline'] == report['baseline'] == baseline
             and qa['clips'] == prior.CLIPS
             and sum(round(100 * (b - a)) for a, b in qa['clips']) == 500
             and tuple(qa['fourth_window_s']) == WINDOW and qa['steps_ms'] == [.5, .25]
@@ -56,7 +56,7 @@ def chart(qa, report):
     prior.overlays(qa, report)
     prior.tail_chart(qa, report)
     limits, troughs = [], []
-    for role, case in (('before', BASE), ('after', report['case'])):
+    for role, case in (('before', baseline), ('after', report['case'])):
         values = qa[role]
         require(values['retreat_mm'] == [p[role + '_retreat']['travel_mm'] for p in report['pairs']]
                 and values['touchdown'] == [p[role+'_touchdown'] for p in report['pairs']],
@@ -83,8 +83,8 @@ def chart(qa, report):
                 label + ' chart scale')
 
 
-def transfer(item, report, overlap):
-    require(item['baseline'] == BASE and item['trial'] == report['case']
+def transfer(item, report, overlap, baseline=BASE):
+    require(item['baseline'] == baseline and item['trial'] == report['case']
             and item['full_rms_window_s'] == [0.,32.] and item['full_rms_hz'] == 500
             and tuple(item['solver_gap_hz']) == HZ, 'sync metadata')
     for role in ('before','after'):
@@ -107,12 +107,13 @@ def check_events(metrics,report,role):
                 np.testing.assert_allclose(value,saved[name],rtol=1.e-12,atol=1.e-12)
 
 
-def validate(key, local=False):
-    report = verify(key)
+def validate(key, local=False, *, verify_report=verify, baseline=BASE):
+    report = verify_report(key)
+    require(report['case']==key and report['baseline']==baseline and report['passed'], 'release identity')
     record(key)
     folder = ROOT / (key + '_verified')
     grip = read(key + '_verified/grip_checks')
-    chart(grip, report)
+    chart(grip, report, baseline)
     for role in ('before','after'):
         check_events(grip[role]['unload'],report,role)
     require(grip['unload_windows_s']==report['release_windows_s'] and grip['unload_hz']==500,
@@ -128,7 +129,7 @@ def validate(key, local=False):
                 and hashlib.sha256((folder / filename).read_bytes()).hexdigest() == item['sha256'],
                 filename)
         if label == 'unload':
-            require(item['baseline']==BASE and item['trial']==key and item['unload_hz']==500
+            require(item['baseline']==baseline and item['trial']==key and item['unload_hz']==500
                     and item['unload_windows_s']==report['release_windows_s']
                     and item['speed']==.25 and item['distinct_reference_frames']==60
                     and item['simulation_sha256']==report['pairs'][0]['after']['sha256']
@@ -140,7 +141,7 @@ def validate(key, local=False):
             for role in ('before','after'):
                 check_events(item[role],report,role)
         if label == 'transfer':
-            transfer(item, report, read(key + '_audit')['overlaps_s'][3])
+            transfer(item, report, read(key + '_audit')['overlaps_s'][3], baseline)
         print(filename, frames, 'frames verified')
 
 

@@ -81,6 +81,11 @@ def prepare(nom,t,dt,kinematics,ctrl):
         windows+=ctrl.free_spread*(pulse(6.70,6.96,7.52,7.69)+pulse(10.72,10.98,11.50,11.68))
         windows+=ctrl.spare_first*pulse(5.97,6.29,7.52,7.70)
         windows+=ctrl.spare_free*pulse(10.67,10.88,11.38,11.64)
+        # Unloaded thumb on the way back from the first transfer. Preserve
+        # the original hand-back and clear the pulse before the next grip.
+        room=getattr(ctrl,"return_room",0.)
+        if room:
+            windows+=room*pulse(7.07,7.29,7.49,7.68)
         windows+=ctrl.spare_last*pulse(11.43,11.67,12.36,12.63)
         windows+=getattr(ctrl,"palm_room",0.)*pulse(10.19,10.40,10.49,10.64)
         windows+=getattr(ctrl,"carry_room",0.)*pulse(3.88,4.28,4.93,5.20)
