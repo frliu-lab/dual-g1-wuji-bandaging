@@ -99,6 +99,7 @@ class TransferSupport:
                    'first_soft','third_soft','index_soft','unload_feed','unload_blend')
     names+=servo_options
     names+=('open_lag_ms','arrival_trim','arrival_gate','return_room','late_arrival','late_thumb')
+    names+=('seat_cushion',)
 
 
     def __init__(self,params):
@@ -126,6 +127,8 @@ class TransferSupport:
             raise ValueError('invalid fourth approach or thumb offset')
         if not (0.<=self.late_arrival<=4. and abs(self.late_thumb)<=1.):
             raise ValueError('invalid late grasp adjustment')
+        if not 0. <= self.seat_cushion <= .15:
+            raise ValueError('invalid receiving thumb cushion')
         self.late_error=0.
         self.arrival_error=0.
         self.roll_adjust=0.
@@ -218,6 +221,12 @@ class TransferSupport:
         # Alternatively start the outward ramp only near touchdown, and
         # ease the middle finger before closure to redistribute the impulse.
         self.soft_touch+=.001*self.thumb_brake*smooth((t-6.314)/.066)*smooth((6.516-t)/.121)
+        # The thumb's first contact also excites the two already seated pads.
+        # Ease the last part of the approach while the donor still has a
+        # measured grip. Return to normal before the donor releases.
+        if self.seat_cushion and 6.348<t<6.472:
+            envelope=smooth((t-6.348)/.032)*smooth((6.472-t)/.082)
+            self.soft_touch+=.001*self.seat_cushion*envelope*smooth(stable[0]/.08)
         self.mid_touch=.001*self.mid_brake*smooth((t-6.245)/.078)*smooth((6.414-t)/.074)
         # Reverse the reference slope before expected contact, easing the
         # normal closing speed without moving the CMC or the reel directly.

@@ -41,12 +41,12 @@ def fine_badge(draw, report, x, y):
     label(draw, x+761, y, f'{change:+.2f}%', 25, white, True, 'rm')
 
 
-def annotate(frame, i, k, curves, report):
+def annotate(frame, i, k, curves, report, badge=fine_badge):
     base_annotate(frame, i, k, curves)
     draw = ImageDraw.Draw(frame)
     if i == 3:
         draw.rectangle((300, 26, 1110, 82), fill=bg)
-        fine_badge(draw, report, 324, 53)
+        badge(draw, report, 324, 53)
         draw.rectangle((40, 1041, 940, 1079), fill=bg)
         label(draw, 40, 1060, '紫色为左中指。全程 RMS 按 500 Hz 计算。第四次交接的峰值与 RMS 取 11.70–12.70 s。', 19, muted)
     if i == 2:
@@ -62,14 +62,15 @@ def annotate(frame, i, k, curves, report):
     return frame
 
 
-def run(key):
+def run(key, *, compare=comparison, badge=fine_badge, deltas=differences):
     root, _, new = load_pair(key)
-    _, _, old = load_pair(BASE)
-    report = comparison(root.parent, key)
-    changes = differences(report)
-    curves = [measurements(root, BASE, 'before', old, report),
+    report = compare(root.parent, key)
+    baseline = report['baseline']
+    _, _, old = load_pair(baseline)
+    changes = deltas(report)
+    curves = [measurements(root, baseline, 'before', old, report),
               measurements(root, key, 'after', new, report)]
-    for name, c in zip((BASE, key), curves, strict=True):
+    for name, c in zip((baseline, key), curves, strict=True):
         full_record(root.parent, name, c)
     high = max(max(row) for c in curves for row in c['metrics']['full_rms_bins_rad_s3'])
     top = 50. * max(1., float(np.ceil(high / 50.)))
@@ -109,7 +110,7 @@ def run(key):
                     else:
                         views = render_views(renderer, (old, new), k, i, centers)
                     frame = grip_layout(k, i, views, curves, axes['middle'])
-                    annotate(frame, i, k, curves, report)
+                    annotate(frame, i, k, curves, report, badge)
                     if k in STILLS[i] or k in (1177, 1189, 1191, 1192, 1196, 1197, 1214):
                         frame.resize((1152, 648)).save(root/f'grip{k}.jpg', quality=95)
                     writer.send(frame.tobytes())
@@ -122,7 +123,7 @@ def run(key):
         '-vcodec', 'libx264', '-preset', 'fast', '-threads', '4',
         '-movflags', '+faststart', str(small)], check=True)
     count = sum(CLIPS[i][1]-CLIPS[i][0] for i in ORDER)
-    evidence = dict(clips=[[v/100 for v in CLIPS[i]] for i in ORDER], baseline=BASE, trial=key,
+    evidence = dict(clips=[[v/100 for v in CLIPS[i]] for i in ORDER], baseline=baseline, trial=key,
                     unload_hz=500, unload_windows_s=RELEASES, unload_limit_rad_s3=ceiling,
                     **changes, full_rms_bin_s=BIN_SECONDS, full_rms_limit_rad_s3=top,
                     gap_window_s=[0., 32.], gap_hz=500, tension_window_s=WIND,

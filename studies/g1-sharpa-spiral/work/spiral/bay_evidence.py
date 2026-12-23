@@ -61,14 +61,17 @@ def stored(label, result, write):
     return result
 
 
-def previous(key, *, certify_raw=False):
+def previous(key, *, certify_raw=False, references=()):
     """Replay each distinct (stage, trial) once in this call. No persistent cache.
 
     The two reports have many identical ancestors. Use each stage's existing
     comparison on its two verified inputs, including the raw-only certification
     steps. The older hemlock chain runs through its original entry points.
+    Append optional read-only references using the same call-local cache.
     """
-    require(key != BASE and key != hemlock.BASE and all(key != layer.BASE for layer in LAYERS),
+    references = tuple(references)
+    require(key not in references and key != BASE and key != hemlock.BASE
+            and all(key != layer.BASE for layer in LAYERS),
             'need a new paired trial')
 
     @cache
@@ -91,7 +94,7 @@ def previous(key, *, certify_raw=False):
                 juniper.raw_clocks(name)
         return stored(name + '_' + LAYERS[layer], report, write)
 
-    return checked(prior, BASE), checked(prior, key)
+    return tuple(checked(prior, name) for name in (BASE, key, *references))
 
 
 def check_unload(source, *, raw=False):

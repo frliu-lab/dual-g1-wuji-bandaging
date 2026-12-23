@@ -17,11 +17,11 @@ from hemlock_sync import (START, END, ROOT, WIND, WINDOW, camera, check, digest,
                           require, video, view)
 
 
-def layout(frame, before, after, report):
+def layout(frame, before, after, report, badge=fine_badge):
     """Retain both native measurements and the complete 500 Hz trajectory RMS."""
     draw = ImageDraw.Draw(frame)
     draw.rectangle((350, 28, 1340, 82), fill=bg)
-    fine_badge(draw, report, 365, 56)
+    badge(draw, report, 365, 56)
     draw.rectangle((1215, 95, 1919, 157), fill=bg)
     label(draw, 1880, 125, '画面步长 0.50 ms    ·    紫色为左中指，绿色表示指腹受力',
           23, muted, False, 'rm')
@@ -91,7 +91,7 @@ def unload_movie(key, path, report, main, z, before, after):
         frames.close()
     require(len(err)==240 and max(err)<9 and record['sha256']==digest(path)
             and record['min_panel_mean']>40. and record['min_panel_std']>10., 'unload panels')
-    record.update(baseline=BASE,trial=key,before=before,after=after,
+    record.update(baseline=report['baseline'],trial=key,before=before,after=after,
                   simulation_sha256=main['sha256'],fine_sha256=report['pairs'][1]['after']['sha256'],
                   speed=.25,source_matches=len(err),worst_source_frame_mae=max(err),distinct_reference_frames=60,
                   displayed_dt_ms=.50,steps_ms=STEPS,unload_hz=500,unload_windows_s=RELEASES,
@@ -103,8 +103,9 @@ def unload_movie(key, path, report, main, z, before, after):
     print(path, '240 frames and 60 source frames verified')
 
 
-def run(key):
-    report = comparison(ROOT, key)
+def run(key, *, compare=comparison, badge=fine_badge, deltas=differences):
+    report = compare(ROOT, key)
+    baseline = report['baseline']
     dest, a, z = load_pair(key)
     rms, minima, peaks = [], [], []
     unloads = {'before': [], 'after': []}
@@ -115,7 +116,7 @@ def run(key):
         require(pair['gates'] and all(pair['gates'].values()) and pair['dt_ms'] == STEPS[i],
                 'failed validation')
         check(key+suffix, pair['after']['sha256'])
-        for name, role, values in ((BASE, 'before', before), (key, 'after', after)):
+        for name, role, values in ((baseline, 'before', before), (key, 'after', after)):
             path = ROOT/(name+suffix+'.npz')
             require(digest(path) == pair[role]['sha256'], 'movie fingerprint')
             with np.load(path, allow_pickle=False) as data:
@@ -160,7 +161,7 @@ def run(key):
                 sim = view(renderer, z, j, camera(222, 41, .456, center))
                 frame = transfer_layout(k, ref[(k-START)//4], sim, loads, force[k-START, 1],
                                         bounds, rms, minima, peaks)
-                layout(frame, before, after, report)
+                layout(frame, before, after, report, badge)
                 if k in (1168, 1177, 1189, 1191, 1192, 1195, 1197, 1214, 1251):
                     frame.resize((1152, 648)).save(dest/f'transfer{k}.jpg', quality=95)
                 writer.send(frame.tobytes())
@@ -176,7 +177,7 @@ def run(key):
         expected = np.asarray(ref[j//4])[::5, ::5]
         err.append(float(np.abs(expected.astype(float)-actual).mean()))
     require(len(err) == 160 and max(err) < 9 and record['sha256'] == digest(path), 'sync mismatch')
-    record.update(**differences(report), baseline=BASE, trial=key, full_rms_hz=500,
+    record.update(**deltas(report), baseline=baseline, trial=key, full_rms_hz=500,
                   full_rms_window_s=[0., 32.], solver_gap_hz=HZ,
                   source_matches=len(err), worst_source_frame_mae=max(err), distinct_reference_frames=40,
                   source_range_s=[80.84, 82.44], simulation_range_s=[11.44, 13.04], speed=.25,
@@ -189,6 +190,11 @@ def run(key):
                   left_finger_peak_rad_s3=peaks, middle_window_s=WINDOW, middle_hz=HZ)
     for role, values in (('before', before), ('after', after)):
         record.update({role+'_'+field: series for field, series in values.items()})
+    if 'badge_dt_ms' in record:
+        record['displayed_dt_ms'] = 1000. * float(z['dt'])
+        require(record['displayed_dt_ms'] == record['badge_dt_ms']
+                and record['simulation_sha256'] == report['pairs'][0]['after']['sha256'],
+                'wrong displayed solver rate')
     print(record)
     unload_movie(key, dest/'Human_G1_Sharpa_unload.mp4', report, a['main'], z, unloads['before'], unloads['after'])
     (dest/'transfer_checks.json').write_text(json.dumps([record], indent=2, allow_nan=False))
