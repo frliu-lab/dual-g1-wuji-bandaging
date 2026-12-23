@@ -4,7 +4,7 @@ from wbc_balance import Balance,dv
 class WholeDrive(Drive):
     def __init__(self,dt,nominal,rate=100.,freq=150.,posture=65.,knee=.38,push=0.,
                  release_damping=0.,release_blend=0.,parking_damping=0.,cut_damping=0.,
-                 withdraw_damping=0.,**kw):
+                 withdraw_damping=0.,first_soft=0.,third_soft=0.,index_soft=0.,unload_feed=0.,unload_blend=0.,**kw):
         super().__init__(dt,nominal,**kw)
         d.qpos[:]=m.qpos0
         d.qpos[qidx]=nominal[0]
@@ -26,8 +26,18 @@ class WholeDrive(Drive):
         self.parking_damping=parking_damping
         self.cut_damping=cut_damping
         self.withdraw_damping=withdraw_damping
-        self.extra_control=any((release_damping,release_blend,parking_damping,cut_damping,withdraw_damping))
-        if not (all(0. <= g <= 1.30 for g in (release_damping,parking_damping,cut_damping,withdraw_damping))
+        self.first_soft=first_soft
+        self.third_soft=third_soft
+        self.index_soft=index_soft
+        if not 0. <= unload_blend <= 1.:
+            raise ValueError('invalid release torque blend')
+        self.unload_blend=unload_blend
+        self.unload_feed=None
+        if unload_feed:
+            from ash_feed import ReleaseFeed
+            self.unload_feed=ReleaseFeed(dt,unload_feed)
+        self.extra_control=any((release_damping,release_blend,parking_damping,cut_damping,withdraw_damping,first_soft,third_soft,index_soft))
+        if not (all(0. <= g <= 1.30 for g in (release_damping,parking_damping,cut_damping,withdraw_damping,first_soft,third_soft,index_soft))
                 and 0. <= release_blend <= 1.):
             raise ValueError('invalid release control gains')
         self.torso=m.body('torso_link').id
@@ -89,6 +99,8 @@ class WholeDrive(Drive):
         act=base_load+block@np.clip(self.ffacc[j],-95.,95.)+fr*.97+self.kp*err+kd*(rate-self.speed)+touch
         if self.rate_damping or self.extra_control:
             self.damp_receiver(act,rate-self.speed,kd,j*dt-.12)
+        if self.unload_feed is not None:
+            self.unload_feed.adjust(j*dt-.12,act,block,kd,self.kp)
         motor=np.clip(act,-self.cap,self.cap)
         # Finger reaction prediction is causal. The plant sees the actual wrenches.
         ades[fv]=np.linalg.solve(block,motor+self.ext[fv]-base_load-fr)
@@ -128,6 +140,16 @@ class WholeDrive(Drive):
             act[22:]+=w*self.rate_damping*kd[22:]*(e-self.rate_state)
         if getattr(self,'extra_control',False):
             gain=self.release_damping*release_window(t)
+            # Avoid extra preload during the long shared-grip phase.
+            # This feedback acts only on the velocity tracking transient.
+            u=t-(10.433 if t>=9. else 6.429)
+            if -.013 < u < .022:
+                w=smooth((u+.013)/.010)*smooth((.022-u)/.016)
+                g=self.third_soft if t>=9. else self.first_soft
+                correction=w*kd[22:]*(e-self.rate_state)
+                act[22:27]+=g*correction[:5]
+                act[27:31]+=self.index_soft*correction[5:9]
+                act[31:35]+=g*correction[9:13]
             if self.withdraw_damping:
                 u=t-(10.451 if t>=9. else 6.461)
                 if 0.<u<.25:
@@ -148,6 +170,13 @@ class WholeDrive(Drive):
         if 11.56<t<12.96:
             w=smooth((t-11.56)/.14)*smooth((12.96-t)/.26)
             x+=w*(self.touch_state-x)
+        elif getattr(self,'unload_blend',0.):
+            # Blend in the low-pass wrench estimate during the end of load sharing.
+            # Preserve the original measured wrench on the plant and the right hand.
+            u=t-(10.4 if t>=9. else 6.4)
+            if -.006 < u < .092:
+                weight=self.unload_blend*smooth((u+.006)/.024)*smooth((.092-u)/.036)
+                x[:13]+=weight*(self.touch_state[:13]-x[:13])
         elif getattr(self,'release_blend',0.):
             x+=self.release_blend*release_window(t)*(self.touch_state-x)
 

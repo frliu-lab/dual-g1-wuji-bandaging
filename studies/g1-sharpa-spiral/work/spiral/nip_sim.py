@@ -160,6 +160,7 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     dense_pads=params.pop('dense_pads',False)
     winding_review=params.pop('winding_review',None)
     pickup_review=params.pop('pickup_review',None)
+    unload_review=params.pop('unload_review',None)
     support_loop=TransferSupport(params)
     if support_loop.ease_place or support_loop.ease_donor or support_loop.ease_first or support_loop.thumb_margin or support_loop.palm_bias or support_loop.pregrasp_ms or support_loop.reach_ms:
         from velvet_place import ease_plan
@@ -302,6 +303,9 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     # these two axes. Preserve every actual integration state for clearance.
     cmc_history=np.empty((len(times)-warm,2))
     fourth_left=[]
+    unload_left=[]
+    # Both hand-back windows use native states with 20 ms of padding.
+    first1,stop1,first3,stop3=[warm+round(t/dt) for t in (6.38,6.62,10.38,10.62)]
     first4,stop4=[warm+round(t/dt) for t in (11.68,12.72)]
     fouls=[];ncheck=0;slip_event=np.zeros(4);max_slip=0.;peak_comp=0.;minhold=100.;min_tension=100.;max_tension=0.;peak_load=0.;weak_at=0.
     if inspect:m.geom_margin[:]=0
@@ -338,6 +342,8 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             scl+=.002/(.002+.018)*(max(.54,target_share)-scl)
             goal*=scl
             support_loop.load(time_s,t_mem,goal,stable)
+            if support_loop.arrival_trim and 6.283<time_s<6.325:
+                support_loop.approach_clearance(time_s,release_trace[-round(.002/dt)][3])
             if catch or trim_force:
                 # Preserve axial traction when one hand releases and the
                 # uncoiling web exerts an off-centre load on the other.
@@ -654,6 +660,8 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
         # Native-rate measurements with padding for centred third differences.
         if j>=warm:
             cmc_history[j-warm]=qact[36:38]
+        if first1 <= j < stop1 or first3 <= j < stop3:
+            unload_left.append(qact[36:58].copy())
         if first4 <= j < stop4:
             fourth_left.append(qact[36:58].copy())
         if j>=warm and (j-warm)%round(.002/dt)==0:
@@ -665,6 +673,8 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             logs.append((time_s,X.copy(),A.copy(),qact.copy(),fn.copy(),ft.copy(),tension,paid,angle,grip.copy(),penetration.copy(),h.copy(),spin,sense.copy(),factor.copy(),V.copy(),W.copy(),rotor.copy(),stretch,L))
             if pickup_review is not None and j-warm==round(1.8/dt):
                 pickup_review(np.asarray([item[3] for item in logs]),list(fouls))
+            if unload_review is not None and j-warm==round(13.6/dt):
+                unload_review(save,dt,np.asarray(unload_left),np.asarray(fourth_left))
             if winding_review is not None and j-warm==round(13.6/dt):
                 winding_review(save,dt,minhold,max_slip*1000,peak_load,len(fouls),
                     np.asarray(force_stats),np.asarray(slip_log),np.asarray(release_trace),
@@ -676,6 +686,7 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     z={key:np.array(val) for key,val in zip('t x axis q fn ft tension paid angle grip depth h spin sense factor vel omega rotor stretch demand'.split(),zip(*logs))}
     z.update(drive.export())
     z['fourth_left']=np.asarray(fourth_left)
+    z['unload_left']=np.asarray(unload_left)
     z['uncut_projection']=np.asarray(uncut_projection)
     z['cmc_history']=cmc_history[:max(0,j+1-warm)]
     z['rack']=np.array(rack)

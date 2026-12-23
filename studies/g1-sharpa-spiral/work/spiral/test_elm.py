@@ -32,7 +32,8 @@ class ElmTests(unittest.TestCase):
         for dt in (.0005,.00025):
             for t,amplitude in [(6.5,.5),(10.5,.5),(6.427,.1),(20.5,.3),(24.17,.6),(11.9,.7),(8.,0.)]:
                 d=SimpleNamespace(dt=dt,rate_damping=.7,rate_state=np.zeros(22),extra_control=True,
-                                  release_damping=.1,withdraw_damping=.4,cut_damping=.3,parking_damping=.6)
+                                  release_damping=.1,withdraw_damping=.4,cut_damping=.3,parking_damping=.6,
+                                  first_soft=0.,third_soft=0.,index_soft=0.)
                 act=np.zeros(44)
                 WholeDrive.damp_receiver(d,act,np.ones(44),np.ones(44),t)
                 np.testing.assert_array_equal(act[:22],0.)

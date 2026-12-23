@@ -95,9 +95,10 @@ class TransferSupport:
     names+=('index_standoff','index_seat','middle_float','palm_sweep')
     names+=('middle_travel','middle_lead_ms','lift_room','cradle_room')
     # These gains act on the motor requests, never the physical contact loads.
-    servo_options=('release_damping','release_blend','parking_damping','cut_damping','withdraw_damping')
+    servo_options=('release_damping','release_blend','parking_damping','cut_damping','withdraw_damping',
+                   'first_soft','third_soft','index_soft','unload_feed','unload_blend')
     names+=servo_options
-    names+=('open_lag_ms',)
+    names+=('open_lag_ms','arrival_trim')
 
 
     def __init__(self,params):
@@ -105,7 +106,8 @@ class TransferSupport:
         if not np.isfinite(list(self.opts.values())).all() or self.opts['extend_trim']<0.:
             raise ValueError('Invalid transfer support parameters')
         self.__dict__.update(self.opts)
-        if not (0. <= self.open_lag_ms <= 12. and 0. <= self.release_blend <= 1.
+        if not (0. <= self.open_lag_ms <= 12. and 0. <= self.release_blend <= 1. and 0. <= self.unload_blend <= 1.
+                and self.release_blend*self.unload_blend==0. and self.unload_feed <= 1.
                 and all(0. <= self.opts[g] <= 1.30 for g in self.servo_options)):
             raise ValueError('invalid unload feedback settings')
         if (abs(self.middle_travel)>.50 or abs(self.middle_lead_ms)>40.
@@ -118,6 +120,9 @@ class TransferSupport:
             raise ValueError('invalid second transfer retreat')
         if max(abs(self.first_travel),abs(self.third_travel))>.55 or abs(self.takeup_arc)>.45:
             raise ValueError('invalid transfer travel')
+        if not 0.<=self.arrival_trim<=4.:
+            raise ValueError('invalid approach gain')
+        self.arrival_error=0.
         self.roll_adjust=0.
         if not (0.<=self.thumb_space<=.12 and 0.<=self.touch_ms<=2.5 and
                 -.65<=self.offload_mm<=.65 and -.45<=self.middle_yield<=.45 and
@@ -481,6 +486,16 @@ class TransferSupport:
             correction[3:]+=self.cut_angle*np.cross(v/np.linalg.norm(v),arm)
         if self.draw_m:
             correction[3:]+=self.draw_m*tangent
+
+    def approach_clearance(self,t,gap_mm):
+        # At entry to the final approach, keep a 0.73 mm lead-in.
+        # The gap estimate at the previous tactile tick uses measured finger
+        # and reel positions. No current or future contact is used.
+        if abs(t-6.284)<.0001:
+            self.arrival_error=np.clip(.730-gap_mm,0.,.080)
+        if self.arrival_error:
+            shape=smooth((t-6.284)/.008)*smooth((6.325-t)/.026)
+            self.index_open+=.001*self.arrival_trim*self.arrival_error*shape
 
     def guide(self,correction,A,normal):
         if self.pivot:
