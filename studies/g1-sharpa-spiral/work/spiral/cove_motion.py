@@ -87,22 +87,27 @@ def measure_run(case, suffix, hz, audit, pair, role):
     return result
 
 
-def check(key, write=False):
-    report = read(key + '_cove')
-    require(report['passed'] is True and report['baseline'] == BASE and report['case'] == key
+def replay(key, write, *, baseline, stage, score, measure_one):
+    report = read(key + '_' + stage)
+    require(report['passed'] is True and report['baseline'] == baseline and report['case'] == key
             and tuple(report['window_s']) == WINDOW, 'release')
-    audits = {role: validate_pair(case, report) for role, case in (('before', BASE), ('after', key))}
-    out = dict(trial=key, baseline=BASE, window_s=list(WINDOW), pairs=[])
+    trials = (('before', baseline), ('after', key))
+    audits = {role: validate_pair(case, report) for role, case in trials}
+    out = dict(trial=key, baseline=baseline, window_s=list(WINDOW), pairs=[])
     for i, (suffix, hz, pair) in enumerate(zip(('', 'Half'), HZ, report['pairs'], strict=True)):
-        require(goals(pair) == pair['gates'] and all(pair['gates'].values()), 'comparison gates')
+        require(score(pair) == pair['gates'] and all(pair['gates'].values()), 'comparison gates')
         row = dict(dt_ms=1000/hz)
-        for role, name in (('before', BASE), ('after', key)):
-            row[role] = measure_run(name, suffix, hz, audits[role][i], pair, role)
+        for role, name in trials:
+            row[role] = measure_one(name, suffix, hz, audits[role][i], pair, role)
         out['pairs'].append(row)
     if write:
         (ROOT/(key + '_impact.json')).write_text(json.dumps(out, indent=2, allow_nan=False) + '\n')
     require(read(key + '_impact') == out, 'contact measurements')
     return out
+
+
+def check(key, write=False):
+    return replay(key, write, baseline=BASE, stage='cove', score=goals, measure_one=measure_run)
 
 
 if __name__ == '__main__':

@@ -1,5 +1,7 @@
 # Video retargeting · Single G1 with two Sharpa Wave hands
 
+**Sharpa · 左手回撤、剪断前张力和拇指间距** | [双步长复核](REED_CN.md) | [手部慢放](../../outputs/video_retarget/feed/rdfl4_verified/Grip.mp4) | [完整包扎](../../outputs/video_retarget/feed/rdfl4_verified/G1_Sharpa_spiral.mp4)
+
 **Sharpa · 第四次接卷缓冲与剪断前张力** | [双步长复核](COVE_CN.md) | [手部慢放](../../outputs/video_retarget/feed/covc2_verified/Grip.mp4) | [完整包扎](../../outputs/video_retarget/feed/covc2_verified/G1_Sharpa_spiral.mp4)
 
 **Sharpa · 第四次接卷与拇指间距** | [双步长复核](BAY_CN.md) | [手部慢放](../../outputs/video_retarget/feed/bayf4_verified/Grip.mp4) | [完整包扎](../../outputs/video_retarget/feed/bayf4_verified/G1_Sharpa_spiral.mp4)

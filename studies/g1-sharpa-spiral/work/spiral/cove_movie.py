@@ -17,11 +17,11 @@ def deltas(report):
     return dict(**data, coarse_peak_change_pct=change, badge_dt_ms=pair['dt_ms'])
 
 
-def comparison(folder, key):
-    report = json.loads((folder / (key + '_cove.json')).read_text(encoding='utf-8'))
-    require(key != BASE and report['case'] == key and report['baseline'] == BASE
+def comparison(folder, key, *, baseline=BASE, suffix='_cove'):
+    report = json.loads((folder / (key + suffix + '.json')).read_text(encoding='utf-8'))
+    require(key != baseline and report['case'] == key and report['baseline'] == baseline
             and report['passed'] is True and len(report['pairs']) == 2
-            and tuple(report['window_s']) == WINDOW, 'cove comparison')
+            and tuple(report['window_s']) == WINDOW, suffix + ' comparison')
     for pair, step in zip(report['pairs'], STEPS, strict=True):
         require(pair['dt_ms'] == step and pair['gates'] and all(pair['gates'].values()),
                 'paired validation')
@@ -40,14 +40,15 @@ def coarse_badge(draw, report, x, y):
     label(draw, x+761, y, f'{change:+.2f}%', 25, white, True, 'rm')
 
 
-def verify_badges(folder, key, local):
-    report = comparison(folder, key)
+def verify_badges(folder, key, local, *, compare=comparison, metrics=deltas):
+    report = compare(folder, key)
     dest = folder / (key + '_verified')
     for clip in ('grip', 'transfer') if local else ('grip',):
         payload = json.loads((dest / (clip + '_checks.json')).read_text(encoding='utf-8'))
         item = payload if clip == 'grip' else payload[0]
-        require(item['trial'] == key and item['baseline'] == BASE and item['displayed_dt_ms'] == .5
-                and all(item[k] == v for k, v in deltas(report).items()), 'coarse badge')
+        require(item['trial'] == key and item['baseline'] == report['baseline']
+                and item['displayed_dt_ms'] == .5 and
+                all(item[k] == v for k, v in metrics(report).items()), 'coarse badge')
 
 
 def run(key):

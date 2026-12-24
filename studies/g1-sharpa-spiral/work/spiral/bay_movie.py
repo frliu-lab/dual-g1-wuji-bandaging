@@ -62,7 +62,7 @@ def annotate(frame, i, k, curves, report, badge=fine_badge):
     return frame
 
 
-def run(key, *, compare=comparison, badge=fine_badge, deltas=differences):
+def run(key, *, compare=comparison, badge=fine_badge, deltas=differences, overlay=annotate):
     root, _, new = load_pair(key)
     report = compare(root.parent, key)
     baseline = report['baseline']
@@ -110,7 +110,7 @@ def run(key, *, compare=comparison, badge=fine_badge, deltas=differences):
                     else:
                         views = render_views(renderer, (old, new), k, i, centers)
                     frame = grip_layout(k, i, views, curves, axes['middle'])
-                    annotate(frame, i, k, curves, report, badge)
+                    overlay(frame, i, k, curves, report, badge)
                     if k in STILLS[i] or k in (1177, 1189, 1191, 1192, 1196, 1197, 1214):
                         frame.resize((1152, 648)).save(root/f'grip{k}.jpg', quality=95)
                     writer.send(frame.tobytes())

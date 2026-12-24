@@ -162,7 +162,7 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     pickup_review=params.pop('pickup_review',None)
     unload_review=params.pop('unload_review',None)
     support_loop=TransferSupport(params)
-    if support_loop.ease_place or support_loop.ease_donor or support_loop.ease_first or support_loop.thumb_margin or support_loop.palm_bias or support_loop.pregrasp_ms or support_loop.reach_ms:
+    if support_loop.wrist_space or support_loop.ease_place or support_loop.ease_donor or support_loop.ease_first or support_loop.thumb_margin or support_loop.palm_bias or support_loop.pregrasp_ms or support_loop.reach_ms:
         from velvet_place import ease_plan
         def left_tripod(q, jacobian):
             d.qpos[qidx]=q
@@ -179,6 +179,16 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
         if support_loop.palm_bias or support_loop.pregrasp_ms or support_loop.reach_ms:
             from reserve_plan import prepare as reserve_space
             reserve_space(nom,times+pre,dt,left_tripod,support_loop)
+        if support_loop.wrist_space:
+            from reed_clearance import prepare as wrist_plan
+            def normal_gradient():
+                ends=np.zeros(6)
+                w=m.geom('left_wrist_pitch_link').id
+                dist=mj.mj_geomDistance(m,d,m.geom('torso_link').id,w,.05,ends)
+                if not 1.e-9<abs(dist)<.05:
+                    raise ValueError('wrist normal unavailable')
+                return (ends[3:]-ends[:3])/dist@pointjac(m.geom_bodyid[w],ends[3:])[:,29:49]
+            wrist_plan(nom,times+pre,dt,support_loop,left_tripod,normal_gradient)
     if support_loop.ease_finish or support_loop.ease_receiver or support_loop.ease_tool:
         # Round the right-hand closing and reopening around the final press.
         # Keep all three planned pad centres and the press clock unchanged.
@@ -599,6 +609,8 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             else:
                 xx,bb=strip.read()
                 nr=strip.rows
+            if support_loop.edge_follow and j-warm==round(20.30/dt) and nr>=57 and blade==0:
+                support_loop.observe_edge(C,R,xx[55:57])
             sheets.append(xx.copy());bonds.append(bb.astype('i'));rows.append(nr);diag.append(aux)
             pressure.append((contact,lib.anchored() if strip is not None else 0))
         if dense_pads and j>=warm and (j-warm)%round(.002/dt)==0:
@@ -702,6 +714,7 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     if fouls:print(len(fouls),'worst',max(fouls),'first',fouls[0],'last',fouls[-1])
     z.update(finish=finish,soft_k=soft_k,twist=twist,tab=tab,hem=hem,extra=extra,probe=probe,bend=bend,inertia=inertia,adhesion=adhesion,web=np.array(sheets),bonds=np.array(bonds),rows=np.array(rows),seam=seam,diag=np.array(diag))
     z.update(support_loop.export(),slip_log=np.asarray(slip_log),dense_pads=dense_pads)
+    z['edge_shift_mm']=support_loop.edge_shift_mm
     z['release_trace']=np.asarray(release_trace)
     if dense_pads:
         z.update(fine_nodes=np.concatenate(dense_web),fine_rows=np.asarray(dense_rows))

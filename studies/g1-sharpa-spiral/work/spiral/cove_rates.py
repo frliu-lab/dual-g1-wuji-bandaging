@@ -109,7 +109,7 @@ def describe(key, report, runs):
     for field in ('simulation_sha256','body_samples_sha256','force_samples_sha256'):
         require(metadata[0][field] != metadata[1][field], 'identical traces on both grids')
     poses = camera_path(runs[0])
-    info = dict(trial=key,baseline=BASE,file=FILE,frames=COUNT,fps=FPS,speed=1.,size=[1920,1080],
+    info = dict(trial=key,baseline=report['baseline'],file=FILE,frames=COUNT,fps=FPS,speed=1.,size=[1920,1080],
                 source_sha256=digest(SOURCES),source_range_s=[75.,83.],reference_frame_range=[0,200],
                 simulation_range_s=[5.60,13.60],last_simulation_frame_s=13.56,
                 panel_order=list(PANELS),panel_size=list(SIZE),panel_x=list(LEFT),panel_y=TOP,
@@ -215,8 +215,8 @@ def validate(dest, expected):
     print(FILE, 'verified 200 human + 200 coarse + 200 fine frames')
 
 
-def verify(key):
-    report = comparison(ROOT,key)
+def verify(key, *, compare=comparison):
+    report = compare(ROOT,key)
     with np.load(ROOT/(key+'.npz'),allow_pickle=False) as coarse, \
          np.load(ROOT/(key+'Half.npz'),allow_pickle=False) as fine:
         for suffix,pair in zip(VERSIONS,report['pairs'],strict=True):
@@ -225,8 +225,8 @@ def verify(key):
     validate(ROOT/(key+'_verified'),expected)
 
 
-def run(key):
-    report = comparison(ROOT,key)
+def run(key, *, compare=comparison):
+    report = compare(ROOT,key)
     dest,details,coarse = load_pair(key)
     require(details['main']['sha256']==report['pairs'][0]['after']['sha256'],'coarse trial')
     for suffix,pair in zip(VERSIONS,report['pairs'],strict=True):

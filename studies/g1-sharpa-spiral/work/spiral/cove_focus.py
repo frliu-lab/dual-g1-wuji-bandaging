@@ -56,8 +56,8 @@ def inputs(key, report):
     pair = report['pairs'][0]
     require(details['main']['sha256'] == pair['after']['sha256'], 'current coarse replay')
     check(key, pair['after']['sha256'])
-    check(BASE, pair['before']['sha256'])
-    path = ROOT/(BASE+'.npz')
+    check(report['baseline'], pair['before']['sha256'])
+    path = ROOT/(report['baseline']+'.npz')
     require(digest(path) == pair['before']['sha256'], 'baseline fingerprint')
     with np.load(path, allow_pickle=False) as old:
         waves = [envelope(old, pair['before_native']), envelope(z, pair['after_native'])]
@@ -76,13 +76,13 @@ def inputs(key, report):
 def metadata(key, report, source):
     pair = report['pairs'][0]
     old, new = pair['before_native'], pair['after_native']
-    return dict(file=FILE, trial=key, baseline=BASE, transfer_number=4, displayed_dt_ms=.50,
+    return dict(file=FILE, trial=key, baseline=report['baseline'], transfer_number=4, displayed_dt_ms=.50,
                 frames=160, size=[1920,1080], fps=FPS, speed=.25, source_matches=160,
                 robot_matches=160, chart_matches=160, distinct_reference_frames=40,
                 reference_frame_range=[146,186], source_range_s=[80.84,82.44],
                 simulation_range_s=[11.44,13.04], source_sha256=digest(source),
                 shared_load_s=bounds_for(key, pair['after']['sha256']),
-                baseline_shared_load_s=bounds_for(BASE, pair['before']['sha256']),
+                baseline_shared_load_s=bounds_for(report['baseline'], pair['before']['sha256']),
                 simulation_sha256=pair['after']['sha256'], baseline_sha256=pair['before']['sha256'],
                 fine_sha256=report['pairs'][1]['after']['sha256'], before_native=old, after_native=new,
                 jerk_hz=HZ, jerk_samples=HZ, jerk_window_s=list(WINDOW), jerk_plot_axis='linear',
@@ -189,9 +189,9 @@ def check_video(dest, ref, targets, info):
     (dest/'focus_checks.json').write_text(json.dumps([item], indent=2, allow_nan=False)+'\n')
 
 
-def verify(key):
-    verify_badges(ROOT, key, True)
-    report = comparison(ROOT, key)
+def verify(key, *, compare=comparison, badges=verify_badges):
+    badges(ROOT, key, True)
+    report = compare(ROOT, key)
     dest = ROOT/(key+'_verified')
     source = dest.parents[1]/'forearm_spiral_75s_83s.mp4'
     item, = json.loads((dest/'focus_checks.json').read_text(encoding='utf-8'))
@@ -203,8 +203,8 @@ def verify(key):
     print(FILE, '160 coarse simulation frames and 40 reference frames verified')
 
 
-def run(key):
-    report = comparison(ROOT, key)
+def run(key, *, compare=comparison, badges=verify_badges):
+    report = compare(ROOT, key)
     dest, z, loads, waves = inputs(key, report)
     source = dest.parents[1]/'forearm_spiral_75s_83s.mp4'
     info = metadata(key, report, source)
@@ -239,7 +239,7 @@ def run(key):
         m.geom_rgba[ids] = colors
         writer.close()
     check_video(dest, ref, targets, info)
-    verify(key)
+    verify(key, compare=compare, badges=badges)
 
 
 if __name__ == '__main__':

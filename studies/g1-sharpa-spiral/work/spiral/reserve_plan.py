@@ -39,6 +39,21 @@ def join_free(nom,t,dt,width):
         blend=gaussian_filter1d(pose,.001*width/dt,axis=0,mode='nearest')
         nom[keep,49:58]+=quintic((.16-s[keep])/.09)[:,None]*(blend-pose)
 
+def relax_free(nom,t,dt,width):
+    """Round the free thumb, index and middle reference after putting down the roll."""
+    if not 0. <= width <= 45.:
+        raise ValueError('free-hand blend in milliseconds')
+    if not width:
+        return
+    distance = np.abs(t-25.40)
+    keep = distance < .46
+    if not keep.any():
+        return
+    pose = nom[keep,36:49]
+    rounded = gaussian_filter1d(pose,.001*width/dt,axis=0,mode='nearest')
+    nom[keep,36:49] += quintic((.26-distance[keep])/.135)[:,None]*(rounded-pose)
+
+
 def initial_join(nom,t,dt,width):
     if not 0 <= width <= 32:
         raise ValueError('startup blend in milliseconds')
@@ -54,6 +69,7 @@ def prepare(nom,t,dt,kinematics,ctrl):
     approach(nom,t,dt,ctrl.pregrasp_ms)
     reach(nom,t,dt,getattr(ctrl,'reach_ms',0.))
     join_free(nom,t,dt,getattr(ctrl,'quiet_ms',0.))
+    relax_free(nom,t,dt,getattr(ctrl,"free_ms",0.))
     initial_join(nom,t,dt,getattr(ctrl,'start_ms',0.))
     from velvet_place import ease_plan
     for time,width in [(5.6,getattr(ctrl,'bridge_ms',0.)),(13.6,getattr(ctrl,'late_ms',0.))]:
@@ -86,6 +102,9 @@ def prepare(nom,t,dt,kinematics,ctrl):
         room=getattr(ctrl,"return_room",0.)
         if room:
             windows+=room*pulse(7.07,7.29,7.49,7.68)
+        # Keep extra clearance through the closest pass of the incoming thumb.
+        # Ease back before contact, without changing the loaded CMC offset.
+        windows+=getattr(ctrl,"pass_room",0.)*pulse(11.50,11.64,11.74,11.86)
         windows+=ctrl.spare_last*pulse(11.43,11.67,12.36,12.63)
         windows+=getattr(ctrl,"palm_room",0.)*pulse(10.19,10.40,10.49,10.64)
         windows+=getattr(ctrl,"carry_room",0.)*pulse(3.88,4.28,4.93,5.20)

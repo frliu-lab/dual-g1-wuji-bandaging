@@ -45,6 +45,9 @@ class TransferSupport:
     applied forces or cut condition. cut_tilt is in degrees, about the
     axis perpendicular to both the reel axis and the outgoing web.
     cut_finish reserves part of the draw, in mm, for the end of closure.
+    edge_follow compensates for a short insertion of the cloth in the
+    blades. edge_tilt is an optional left reel tilt in degrees, blended
+    in only when the measured offset also calls for right-hand travel.
     shear_seat advances the scissors along their closing axis in mm.
     shear_lag briefly holds the moving handle back in mm before closing.
     thumb_space is an extra CMC abduction offset in degrees. touch_ms is
@@ -99,7 +102,7 @@ class TransferSupport:
                    'first_soft','third_soft','index_soft','unload_feed','unload_blend')
     names+=servo_options
     names+=('open_lag_ms','arrival_trim','arrival_gate','return_room','late_arrival','late_thumb')
-    names+=('seat_cushion',)
+    names+=('seat_cushion','free_ms','pass_room','finish_draw','late_onset','wrist_space','edge_follow','edge_tilt')
 
 
     def __init__(self,params):
@@ -129,6 +132,19 @@ class TransferSupport:
             raise ValueError('invalid late grasp adjustment')
         if not 0. <= self.seat_cushion <= .15:
             raise ValueError('invalid receiving thumb cushion')
+        if not (0. <= self.free_ms <= 45. and 0. <= self.pass_room <= .05 and
+                0. <= self.finish_draw <= .25 and self.cut_draw+self.cut_hold+self.finish_draw <= 2.5):
+            raise ValueError('invalid final clearance, finger blend or cutting take-up')
+        if self.late_onset and not max(.70,self.arrival_gate or .730) <= self.late_onset <= .82:
+            raise ValueError('overlapping approach thresholds')
+        if not 0. <= self.wrist_space <= .65:
+            raise ValueError('invalid wrist clearance')
+        if not 0. <= self.edge_follow <= 1.5:
+            raise ValueError('invalid edge alignment gain')
+        if self.edge_tilt and (not self.edge_follow or abs(self.edge_tilt)>.18
+                               or not 0. <= self.cut_tilt+self.edge_tilt <= .65):
+            raise ValueError('invalid conditional edge tilt')
+        self.edge_shift_mm=0.
         self.late_error=0.
         self.arrival_error=0.
         self.roll_adjust=0.
@@ -409,10 +425,23 @@ class TransferSupport:
         self.draw_m=.001*((self.cut_draw-self.cut_finish)*smooth((t-14.900)/.125)+
                           self.cut_finish*smooth((t-14.955)/.070)+
                           self.cut_hold*smooth((t-14.515)/.315))*smooth((15.38-t)/.254)
+        # Ramp the common left pad targets along the measured tangent during
+        # the closing stroke, without applying a direct force to the cloth.
+        if self.finish_draw and 14.96<t<15.19:
+            self.draw_m+=.001*self.finish_draw*smooth((t-14.96)/.060)*smooth((15.19-t)/.14)
         self.cut_angle=np.deg2rad(self.cut_tilt)*smooth((t-14.69)/.18)*smooth((15.38-t)/.254)
         self.seat_m=.001*self.shear_seat*smooth((t-14.50)/.32)*smooth((15.50-t)/.32)
         # Retain a little more travel for the index and middle fingers
         # near closure. The thumb still follows the fixed handle.
+        if self.edge_shift_mm and 14.710<t<15.42:
+            # Smoothly shift all three right fingertip goals, keeping the
+            # relative handle closure commanded below unchanged.
+            aim=smooth((t-14.710)/.155)
+            self.seat_m-=.001*self.edge_shift_mm*aim*smooth((15.42-t)/.25)
+            if self.edge_tilt:
+                # Keep more of the remaining extension at the last intact
+                # edge. Blend out with the original draw during withdrawal.
+                self.cut_angle+=np.deg2rad(self.edge_tilt)*smooth(self.edge_shift_mm/.20)*aim*smooth((15.38-t)/.254)
         self.handle_m=.001*self.shear_lag*smooth((t-14.82)/.120)*smooth((15.013-t)/.056)
         goal[2]+=self.extra_pinch*coupled
         goal[4]+=self.late_share*smooth((t-6.34)/.075)*smooth((6.62+self.share_extend-t)/.115)*smooth(stable[0]/.08)
@@ -488,6 +517,25 @@ class TransferSupport:
         if self.ring:delta[49]-=np.deg2rad(self.ring)
         if self.middle:delta[45]-=np.deg2rad(self.middle)
 
+    def observe_edge(self, C, R, patch):
+        # In simulation this is a geometric observation of the uncut web.
+        # One measurement at 20.30 s; no extrapolation past the observed strip.
+        if not self.edge_follow:
+            return
+        relative=(patch-C)@R
+        points=relative[:,[0,5,10],:]
+        delta=points[1]-points[0]
+        if not np.isfinite(points).all() or np.min(abs(delta[:,2]))<1.e-8:
+            return
+        w=-points[0,:,2]/delta[:,2]
+        if w.min()<0. or w.max()>1.:
+            return
+        x_mm=1000.*(points[0,:,0]+w*delta[:,0])
+        # 4.80 mm weighted centreline measured on the reference cutting stroke.
+        # Ignore small variations inside the normal seating range.
+        offset=4.80-float(x_mm@np.array([.25,.5,.25]))
+        self.edge_shift_mm=min(.52, self.edge_follow*offset*smooth((offset-.08)/.12))
+
     def guide_shear(self,correction,closing):
         correction[:3]+=self.seat_m*closing
         correction[1:3]-=self.handle_m*closing
@@ -509,7 +557,7 @@ class TransferSupport:
             self.arrival_error=np.clip((self.arrival_gate or .730)-gap_mm,0.,.080)
             # If the roll is farther away, take up part of the remaining
             # gap and ease back before contact. All distances in mm.
-            self.late_error=np.clip(gap_mm-.760,0.,.025)
+            self.late_error=np.clip(gap_mm-(self.late_onset or .760),0.,.025)
         if self.late_error:
             reach=smooth((t-6.284)/.008)*smooth((6.308-t)/.015)
             self.index_open-=.001*self.late_arrival*self.late_error*reach
