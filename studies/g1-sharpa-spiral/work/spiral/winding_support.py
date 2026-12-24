@@ -48,6 +48,10 @@ class TransferSupport:
     edge_follow compensates for a short insertion of the cloth in the
     blades. edge_tilt is an optional left reel tilt in degrees, blended
     in only when the measured offset also calls for right-hand travel.
+    carry_lift, hold_room and rest_room add left CMC abduction in degrees
+    during lift, after the last catch and during hand withdrawal.
+    opposed_travel scales thumb standoff (mm/mm) when the approaching
+    index is farther from the reel than expected at the last exchange.
     shear_seat advances the scissors along their closing axis in mm.
     shear_lag briefly holds the moving handle back in mm before closing.
     thumb_space is an extra CMC abduction offset in degrees. touch_ms is
@@ -103,6 +107,7 @@ class TransferSupport:
     names+=servo_options
     names+=('open_lag_ms','arrival_trim','arrival_gate','return_room','late_arrival','late_thumb')
     names+=('seat_cushion','free_ms','pass_room','finish_draw','late_onset','wrist_space','edge_follow','edge_tilt')
+    names+=('hold_room','rest_room','carry_lift','opposed_travel')
 
 
     def __init__(self,params):
@@ -132,6 +137,11 @@ class TransferSupport:
             raise ValueError('invalid late grasp adjustment')
         if not 0. <= self.seat_cushion <= .15:
             raise ValueError('invalid receiving thumb cushion')
+        if not all(0. <= x <= .045 for x in (self.hold_room,self.rest_room,self.carry_lift)):
+            raise ValueError('invalid CMC clearance adjustment')
+        if (not 0. <= self.opposed_travel <= 1. or
+                (self.opposed_travel and not self.late_arrival)):
+            raise ValueError('opposing thumb correction needs an active index approach')
         if not (0. <= self.free_ms <= 45. and 0. <= self.pass_room <= .05 and
                 0. <= self.finish_draw <= .25 and self.cut_draw+self.cut_hold+self.finish_draw <= 2.5):
             raise ValueError('invalid final clearance, finger blend or cutting take-up')
@@ -236,7 +246,12 @@ class TransferSupport:
             self.soft_touch-=.001*self.thumb_slow*smooth((t-6.20)/.080)*smooth(((self.slow_time or 6.345)+.5*width-t)/width)
         # Alternatively start the outward ramp only near touchdown, and
         # ease the middle finger before closure to redistribute the impulse.
-        self.soft_touch+=.001*self.thumb_brake*smooth((t-6.314)/.066)*smooth((6.516-t)/.121)
+        # A reel closer to the thumb leaves the opposite index farther away.
+        # Open the thumb in proportion to that measured reach shortfall, not
+        # to simulation time step or to a force not yet observed. Limit the
+        # extra travel to the index deadband's 25 micrometre saturation.
+        opposing=self.thumb_brake+self.opposed_travel*self.late_error
+        self.soft_touch+=.001*opposing*smooth((t-6.314)/.066)*smooth((6.516-t)/.121)
         # The thumb's first contact also excites the two already seated pads.
         # Ease the last part of the approach while the donor still has a
         # measured grip. Return to normal before the donor releases.

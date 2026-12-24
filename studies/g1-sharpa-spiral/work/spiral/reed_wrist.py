@@ -80,27 +80,28 @@ def read_edge(packet,name,gain):
     return dict(centroid_mm=round(dist,9), right_trim_mm=measured)
 
 
-def check(key,write=False):
+def replay(key,write,*,baseline,stage):
     import mujoco as mj
     from scene import build
-    report = read(key+'_reed')
-    require(report['case']==key and report['baseline']==BASE and report['passed'],'unverified trajectory')
+    report = read(key+'_'+stage)
+    require(key != baseline and report['case']==key and report['baseline']==baseline
+            and report['passed'],'unverified trajectory')
     path = ROOT/(key+'_wrist.npz')
     if write:
         packet = {}
         for i,suffix in enumerate(('', 'Half')):
-            for name,role in ((BASE,'before'),(key,'after')):
+            for name,role in ((baseline,'before'),(key,'after')):
                 collect(name+suffix,report['pairs'][i][role]['sha256'],packet)
         np.savez_compressed(path,**packet)
     model = build('bare')
     data = mj.MjData(model)
-    result = dict(case=key, baseline=BASE, hz=RATE, wrist_window_s=[20.,21.4], links=list(LINKS),
+    result = dict(case=key, baseline=baseline, hz=RATE, wrist_window_s=[20.,21.4], links=list(LINKS),
                   free_window_s=[25.14,25.66], digest=sha(path), pairs=[])
     with np.load(path,allow_pickle=False) as packet:
         for i,suffix in enumerate(('', 'Half')):
             pair = report['pairs'][i]
             out = dict(dt_ms=pair['dt_ms'])
-            for case,role in ((BASE,'before'),(key,'after')):
+            for case,role in ((baseline,'before'),(key,'after')):
                 name = case+suffix
                 d = distances(model,data,packet[name])
                 require(0.<d.min()<50., 'invalid wrist clearance')
@@ -120,3 +121,7 @@ def check(key,write=False):
             row[role]['min_mm']=stored[role]['min_mm']
     require(result==saved,'wrist archive mismatch')
     return result
+
+
+def check(key,write=False):
+    return replay(key,write,baseline=BASE,stage='reed')

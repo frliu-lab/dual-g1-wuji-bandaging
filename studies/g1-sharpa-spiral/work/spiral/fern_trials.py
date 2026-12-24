@@ -1,0 +1,63 @@
+"""Screen both solver rates from independent initial conditions."""
+import argparse
+import json
+import os
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from cove_trials import Rejected, ROOT, early, winding as prior_screen
+
+
+def screen(*args):
+    prior_screen(*args)
+    name, dt = args[:2]
+    ref = json.loads((ROOT/'rdfl4_reed.json').read_text())
+    row = ref['pairs'][int(dt == .00025)]
+    obs = json.loads((ROOT/(name+'_early.json')).read_text())
+    peak = obs['fourth']['peak']
+    if peak >= min(row['before_native']['peak'], row['after_native']['peak']):
+        raise Rejected()
+
+
+def trial(job):
+    from nip_sim import simulate
+    name, dt, cfg = job
+    if (ROOT/(name+'.npz')).exists():
+        raise FileExistsError(name)
+    try:
+        z = simulate(save=name, dt=dt, winding_review=screen, unload_review=early, **cfg)
+    except Rejected:
+        print(name, 'rejected before cutting', flush=True)
+        return
+    print(name, len(z['q']), z['bad_pairs'], z['uncut_projection'].min(), flush=True)
+
+
+def launch(pair):
+    key, grid = pair
+    # A rejected run may finish minutes ahead of its neighbours. Let its
+    # process return the native cloth buffers and the full reference to the OS.
+    env = dict(os.environ, OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1')
+    subprocess.run([sys.executable, __file__, key, '--grid', grid], check=True, env=env)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('keys', nargs='+')
+    parser.add_argument('--grid', choices=['both','coarse','fine'], default='both')
+    parser.add_argument('--jobs', type=int, default=6)
+    args = parser.parse_args()
+    grids = [('coarse','',.0005), ('fine','Half',.00025)]
+    tasks = [(key,label) for key in args.keys for label,_,_ in grids
+             if args.grid in ('both', label)]
+    if len(tasks) != len(set(tasks)):
+        parser.error('duplicate trials')
+    if len(tasks) == 1:
+        config = json.loads(Path(__file__).with_name('nip_cases.json').read_text())
+        key,grid = tasks[0]
+        _,suffix,dt = next(item for item in grids if item[0]==grid)
+        trial((key+suffix,dt,config[key]))
+    else:
+        with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            list(pool.map(launch,tasks))

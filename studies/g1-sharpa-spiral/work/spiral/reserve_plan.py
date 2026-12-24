@@ -106,8 +106,15 @@ def prepare(nom,t,dt,kinematics,ctrl):
         # Ease back before contact, without changing the loaded CMC offset.
         windows+=getattr(ctrl,"pass_room",0.)*pulse(11.50,11.64,11.74,11.86)
         windows+=ctrl.spare_last*pulse(11.43,11.67,12.36,12.63)
+        # Both paths preserve the planned tripod. Start after touchdown,
+        # leaving the initial closing velocity independent of these gains.
+        windows+=getattr(ctrl,'hold_room',0.)*pulse(12.12,12.26,12.40,12.59)
+        windows+=getattr(ctrl,'rest_room',0.)*pulse(27.94,28.20,28.45,28.73)
         windows+=getattr(ctrl,"palm_room",0.)*pulse(10.19,10.40,10.49,10.64)
         windows+=getattr(ctrl,"carry_room",0.)*pulse(3.88,4.28,4.93,5.20)
+        # Keep the original grip acquisition. Move away from the palm only
+        # while carrying the lifted roll past its closest approach.
+        windows+=getattr(ctrl,'carry_lift',0.)*pulse(3.12,3.37,3.71,3.98)
         # Keep the loaded tripod stationary to first order during the
         # closest pass of the thumb base at the end of the lift.
         windows+=getattr(ctrl,"lift_room",0.)*pulse(4.35,4.63,4.88,5.08)

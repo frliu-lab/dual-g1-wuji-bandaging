@@ -48,18 +48,19 @@ def measurements(report, wrist, role, case):
     return rows
 
 
-def metadata(key):
-    report = comparison(ROOT,key)
-    wrist = check(key)
-    require(wrist['case']==key and wrist['baseline']==BASE and wrist['hz']==RATE
+def metadata(key, *, compare=comparison, wrist_check=check):
+    report = compare(ROOT,key)
+    baseline = report['baseline']
+    wrist = wrist_check(key)
+    require(wrist['case']==key and wrist['baseline']==baseline and wrist['hz']==RATE
             and wrist['free_window_s']==[25.14,25.66] and wrist['wrist_window_s']==[20.,21.4],
             'window mismatch')
     records = {role:measurements(report,wrist,role,case)
-               for role,case in zip(ROLES,(BASE,key),strict=True)}
+               for role,case in zip(ROLES,(baseline,key),strict=True)}
     rows = records['before']+records['after']
     top_N = float(np.ceil(max(max(r['tail_N']) for r in rows)*20.)/20.)
     top_j = float(100*np.ceil(max(r['free_peak'] for r in rows)/100.))
-    return dict(trial=key,baseline=BASE,file=FILE,frames=len(TICKS),fps=25,size=[1920,1080],
+    return dict(trial=key,baseline=baseline,file=FILE,frames=len(TICKS),fps=25,size=[1920,1080],
                 speed=.25,source_matches=0,displayed_dt_ms=.5,probe_hz=RATE,precut_start_s=13.56,
                 clips=[[v/100 for v in c] for c in CLIPS],cameras=list(map(list,CAMS)),
                 wrist_window_s=wrist['wrist_window_s'], free_window_s=wrist['free_window_s'],
@@ -196,15 +197,15 @@ def validate(dest,expected):
     print(FILE,'225 before + 225 after frames verified')
 
 
-def verify(key):
-    validate(ROOT/(key+'_verified'),metadata(key))
+def verify(key, *, compare=comparison, wrist_check=check):
+    validate(ROOT/(key+'_verified'),metadata(key,compare=compare,wrist_check=wrist_check))
 
 
-def run(key):
+def run(key, *, compare=comparison, wrist_check=check):
     dest = ROOT/(key+'_verified')
     dest.mkdir(exist_ok=True)
-    info = metadata(key)
-    runs = [trajectory(name,info[role][0]) for name,role in zip((BASE,key),ROLES,strict=True)]
+    info = metadata(key,compare=compare,wrist_check=wrist_check)
+    runs = [trajectory(name,info[role][0]) for name,role in zip((info['baseline'],key),ROLES,strict=True)]
     path = dest/FILE
     writer = ff.write_frames(str(path),(1920,1080),fps=25,codec='libx264',macro_block_size=1,
             output_params=['-crf','15','-preset','fast','-threads','4','-movflags','+faststart'],
