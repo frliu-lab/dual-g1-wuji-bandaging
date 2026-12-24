@@ -62,7 +62,8 @@ def annotate(frame, i, k, curves, report, badge=fine_badge):
     return frame
 
 
-def run(key, *, compare=comparison, badge=fine_badge, deltas=differences, overlay=annotate):
+def run(key, *, compare=comparison, badge=fine_badge, deltas=differences, overlay=annotate,
+        highlight_index=False):
     root, _, new = load_pair(key)
     report = compare(root.parent, key)
     baseline = report['baseline']
@@ -93,7 +94,7 @@ def run(key, *, compare=comparison, badge=fine_badge, deltas=differences, overla
         with mj.Renderer(m, height=546, width=912, max_geom=3000) as renderer:
             for i in ORDER:
                 m.geom_rgba[INDEX+MIDDLE+LEFT_INDEX] = colors[len(IDS):]
-                if i in (0, 1):
+                if i in (0, 1) or (i == 3 and highlight_index):
                     m.geom_rgba[LEFT_INDEX, :3] = VIOLET
                 elif i in (3, 5):
                     m.geom_rgba[MIDDLE if i == 3 else INDEX, :3] = VIOLET

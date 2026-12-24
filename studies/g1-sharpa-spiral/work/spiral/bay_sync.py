@@ -17,13 +17,14 @@ from hemlock_sync import (START, END, ROOT, WIND, WINDOW, camera, check, digest,
                           require, video, view)
 
 
-def layout(frame, before, after, report, badge=fine_badge):
+def layout(frame, before, after, report, badge=fine_badge, *, highlight_index=False):
     """Retain both native measurements and the complete 500 Hz trajectory RMS."""
     draw = ImageDraw.Draw(frame)
     draw.rectangle((350, 28, 1340, 82), fill=bg)
     badge(draw, report, 365, 56)
     draw.rectangle((1215, 95, 1919, 157), fill=bg)
-    label(draw, 1880, 125, '画面步长 0.50 ms    ·    紫色为左中指，绿色表示指腹受力',
+    digit = '食指' if highlight_index else '中指'
+    label(draw, 1880, 125, f'画面步长 0.50 ms    ·    紫色为左{digit}，绿色表示指腹受力',
           23, muted, False, 'rm')
     draw.rounded_rectangle((983, 178, 1665, 374), 10, fill='#102433')
     label(draw, 998, 197, '调整前', 20, gold, True)
@@ -103,7 +104,7 @@ def unload_movie(key, path, report, main, z, before, after):
     print(path, '240 frames and 60 source frames verified')
 
 
-def run(key, *, compare=comparison, badge=fine_badge, deltas=differences):
+def run(key, *, compare=comparison, badge=fine_badge, deltas=differences, highlight_index=False):
     report = compare(ROOT, key)
     baseline = report['baseline']
     dest, a, z = load_pair(key)
@@ -151,9 +152,10 @@ def run(key, *, compare=comparison, badge=fine_badge, deltas=differences):
                              output_params=['-crf', '15', '-preset', 'fast', '-threads', '4',
                                             '-movflags', '+faststart'], ffmpeg_log_level='error')
     writer.send(None)
-    colors = m.geom_rgba[MIDDLE].copy()
+    links = LEFT_INDEX if highlight_index else MIDDLE
+    colors = m.geom_rgba[links].copy()
     try:
-        m.geom_rgba[MIDDLE, :3] = VIOLET
+        m.geom_rgba[links, :3] = VIOLET
         with mj.Renderer(m, height=672, width=912, max_geom=3000) as renderer:
             for k in range(START, END):
                 j = k*5
@@ -161,12 +163,12 @@ def run(key, *, compare=comparison, badge=fine_badge, deltas=differences):
                 sim = view(renderer, z, j, camera(222, 41, .456, center))
                 frame = transfer_layout(k, ref[(k-START)//4], sim, loads, force[k-START, 1],
                                         bounds, rms, minima, peaks)
-                layout(frame, before, after, report, badge)
+                layout(frame, before, after, report, badge, highlight_index=highlight_index)
                 if k in (1168, 1177, 1189, 1191, 1192, 1195, 1197, 1214, 1251):
                     frame.resize((1152, 648)).save(dest/f'transfer{k}.jpg', quality=95)
                 writer.send(frame.tobytes())
     finally:
-        m.geom_rgba[MIDDLE] = colors
+        m.geom_rgba[links] = colors
         writer.close()
     record = video(path, END-START)
     refs = ff.read_frames(str(path), pix_fmt='rgb24')

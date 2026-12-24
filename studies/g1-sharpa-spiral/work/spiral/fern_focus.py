@@ -90,27 +90,34 @@ def xp(x, t):
     return x + 245 + 633*(t-WINDOW[0])/(WINDOW[1]-WINDOW[0])
 
 
-def chart(info, traces):
-    """Keep both rows on each grid separate so the new line cannot cover the old one."""
+def header(info, legend):
     frame = Image.new('RGB',FRAME,bg)
     draw = ImageDraw.Draw(frame)
     draw.rectangle((36,30,43,78),fill=teal)
     label(draw,68,53,'第四次交接',42,white,True)
-    label(draw,338,56,'G1  ×  双 Sharpa Wave     /    紫色标记左手角加加速度峰值对应的手指',27,muted)
+    label(draw,338,56,'G1  ×  双 Sharpa Wave     /    '+legend,27,muted)
     label(draw,36,121,'真人示范',30,white,True)
     label(draw,36,636,'全程左拇指与掌面最小间距    μm',24,white,True)
     label(draw,430,636,'调整前',21,gold,True)
     label(draw,513,636,'→',21,muted)
     label(draw,562,636,'调整后',21,teal,True)
     draw.line((36,674,1884,674),fill='#34495a',width=2)
-    top = info['jerk_limit_rad_s3']
-    for x,panel,g,curves,color in zip(COLS,LEFT[1:],info['grids'],traces,COLORS,strict=True):
+    for panel,g,color in zip(LEFT[1:],info['grids'],COLORS,strict=True):
         label(draw,panel,121,f"G1    {g['dt_ms']:.2f} ms",30,color,True)
         label(draw,panel,636,f"{g['before']['min_thumb_um']:.5f}",27,gold,True)
         label(draw,panel+165,636,'→',23,muted)
         label(draw,panel+208,636,f"{g['after']['min_thumb_um']:.5f}",27,teal,True)
         diff = g['after']['min_thumb_um']-g['before']['min_thumb_um']
         label(draw,panel+600,636,f'{diff:+.5f} μm',23,white,True,'rm')
+    return frame
+
+
+def chart(info, traces):
+    """Keep both rows on each grid separate so the new line cannot cover the old one."""
+    frame = header(info,'紫色标记左手角加加速度峰值对应的手指')
+    draw = ImageDraw.Draw(frame)
+    top = info['jerk_limit_rad_s3']
+    for x,g,curves,color in zip(COLS,info['grids'],traces,COLORS,strict=True):
         label(draw,x,718,f"{g['dt_ms']:.2f} ms",29,color,True)
         label(draw,x+154,718,f"{g['hz']:,} Hz",21,muted)
         label(draw,x+300,718,'左手角加加速度峰值    rad/s³',23,white,True)
@@ -141,7 +148,7 @@ def chart(info, traces):
     return frame
 
 
-def layout(i, images, layer, info):
+def layout(i, images, layer, info, *, jerk_cursor=True):
     t = (i+START)/100
     frame = layer.copy()
     draw = ImageDraw.Draw(frame)
@@ -154,9 +161,10 @@ def layout(i, images, layer, info):
         row = grid['after']
         a,b = row['overlap_s']
         hold = '右手持卷' if t<a else ('双手持卷' if t<=b else '左手持卷')
-        label(draw,panel+600,121,f"左{DIGITS[row['digit']]}   ·   {hold}",23,
+        marker = grid.get('marker_digit',row['digit'])
+        label(draw,panel+600,121,f"左{DIGITS[marker]}   ·   {hold}",23,
               gold if a<=t<=b else white,True,'rm')
-        if WINDOW[0]<=t<=WINDOW[1]:
+        if jerk_cursor and WINDOW[0]<=t<=WINDOW[1]:
             u = round(xp(x,t))
             draw.line((u,764,u,964),fill=white,width=2)
     return frame
@@ -213,14 +221,15 @@ def highlight(renderer, z, j, cam, digit):
         m.geom_rgba[ids] = colors
 
 
-def run(key):
-    report = comparison(ROOT,key)
-    verify_badges(ROOT,key,True)
+def run(key, *, compare=comparison, badges=verify_badges, inspect=describe,
+        paint=chart, compose=layout):
+    report = compare(ROOT,key)
+    badges(ROOT,key,True)
     dest,details,coarse = load_pair(key)
     require(details['main']['sha256']==report['pairs'][0]['after']['sha256'],'coarse identity')
     with np.load(ROOT/(key+'Half.npz'),allow_pickle=False) as raw:
         fine = {k:raw[k] for k in RENDER_ARRAYS}
-    info,traces = describe(key,report)
+    info,traces = inspect(key,report)
     runs = coarse,fine
     for z,pair,g in zip(runs,report['pairs'],info['grids'],strict=True):
         row = g['after']
@@ -230,7 +239,7 @@ def run(key):
         require(fingerprint(z['body_q'][5*TICKS])==row['body_sha256'],'unexpected replay poses')
     reference = [frame for i,frame in enumerate(source_frames()) if CLIP.start<=i<CLIP.stop]
     require(len(reference)==40 and digest(SOURCES)==info['source_sha256'],'source frames')
-    layer = chart(info,traces)
+    layer = paint(info,traces)
     path = dest/FILE
     writer = ff.write_frames(str(path),FRAME,fps=FPS,codec='libx264',macro_block_size=1,
                              ffmpeg_log_level='error',output_params=['-crf','15','-preset','fast',
@@ -243,9 +252,9 @@ def run(key):
                 j = k*5
                 center = coarse['logkey'][j,3:6]+.026*coarse['axis'][j]+[0.,0.,.003]
                 cam = camera(*CAM,center)
-                images = [reference[i//4]]+[highlight(renderer,z,j,cam,g['after']['digit'])
+                images = [reference[i//4]]+[highlight(renderer,z,j,cam,g.get('marker_digit',g['after']['digit']))
                         for z,g in zip(runs,info['grids'],strict=True)]
-                frame = layout(i,images,layer,info)
+                frame = compose(i,images,layer,info)
                 targets.append(tuple(np.asarray(im)[::5,::5].copy() for im in images)
                                +(np.asarray(frame)[600::5,::5].copy(),))
                 if k in (1144,1177,1189,1190,1192,1195,1198,1200,1214,1251,1303):

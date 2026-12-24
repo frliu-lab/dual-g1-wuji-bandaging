@@ -52,6 +52,11 @@ class TransferSupport:
     during lift, after the last catch and during hand withdrawal.
     opposed_travel scales thumb standoff (mm/mm) when the approaching
     index is farther from the reel than expected at the last exchange.
+    close_gain increases outward index travel for a shorter measured
+    lead-in. close_limit bounds that extra target in mm.
+    close_middle shares a fraction of this standoff with the next
+    receiving pad while the index settles on the reel. middle_lag_ms
+    shortens the ramp to focus that correction near contact.
     shear_seat advances the scissors along their closing axis in mm.
     shear_lag briefly holds the moving handle back in mm before closing.
     thumb_space is an extra CMC abduction offset in degrees. touch_ms is
@@ -108,6 +113,7 @@ class TransferSupport:
     names+=('open_lag_ms','arrival_trim','arrival_gate','return_room','late_arrival','late_thumb')
     names+=('seat_cushion','free_ms','pass_room','finish_draw','late_onset','wrist_space','edge_follow','edge_tilt')
     names+=('hold_room','rest_room','carry_lift','opposed_travel')
+    names+=('close_gain','close_limit','return_ms','rise_lag_ms','close_middle','middle_lag_ms')
 
 
     def __init__(self,params):
@@ -131,6 +137,13 @@ class TransferSupport:
             raise ValueError('invalid transfer travel')
         if not 0.<=self.arrival_trim<=4.:
             raise ValueError('invalid approach gain')
+        if not (0. <= self.close_gain <= 24. and 0. <= self.close_limit <= .040 and
+                0. <= self.return_ms <= 12. and 0. <= self.rise_lag_ms <= 5. and
+                abs(self.close_middle)<=2. and (not self.close_middle or self.close_gain) and
+                0.<=self.middle_lag_ms<=14. and (not self.middle_lag_ms or self.close_middle) and
+                (not self.close_gain or self.arrival_trim and self.close_limit)):
+            raise ValueError('invalid index standoff')
+        self.close_mm=0.
         if not (0.<=self.return_room<=.08 and (self.arrival_gate==0. or .64<=self.arrival_gate<=.85)):
             raise ValueError('invalid fourth approach or thumb offset')
         if not (0.<=self.late_arrival<=4. and abs(self.late_thumb)<=1.):
@@ -570,6 +583,11 @@ class TransferSupport:
         # and reel positions. No current or future contact is used.
         if abs(t-6.284)<.0001:
             self.arrival_error=np.clip((self.arrival_gate or .730)-gap_mm,0.,.080)
+            # One observation on the 500 Hz feedback loop. The lead-in
+            # error is measured in mm and not updated during contact.
+            if self.close_gain:
+                shortfall=max(0.,self.arrival_error-.034)
+                self.close_mm=self.close_limit*np.tanh(self.close_gain*shortfall/self.close_limit)
             # If the roll is farther away, take up part of the remaining
             # gap and ease back before contact. All distances in mm.
             self.late_error=np.clip(gap_mm-(self.late_onset or .760),0.,.025)
@@ -581,6 +599,19 @@ class TransferSupport:
         if self.arrival_error:
             shape=smooth((t-6.284)/.008)*smooth((6.325-t)/.026)
             self.index_open+=.001*self.arrival_trim*self.arrival_error*shape
+            if self.close_mm:
+                # Retain the approach ramp but allow the extra relief to
+                # unwind earlier so the pad stays seated during handoff.
+                fall=.026-.001*self.return_ms
+                release=smooth((6.299+fall-t)/fall)
+                rise=smooth((t-6.284-.001*self.rise_lag_ms)/.008)
+                self.index_open+=.001*self.close_mm*rise*release
+                if self.close_middle:
+                    # Keep the donor loaded while the receiver seats the
+                    # middle pad. Return continuously before thumb closure.
+                    delay=.001*self.middle_lag_ms
+                    share=smooth((t-6.294-delay)/(.022-delay))*smooth((6.369-t)/.044)
+                    self.mid_touch+=.001*self.close_mm*self.close_middle*share
 
     def guide(self,correction,A,normal):
         if self.pivot:

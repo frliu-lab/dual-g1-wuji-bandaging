@@ -25,11 +25,12 @@ def goals(row):
     return tests
 
 
-def previous(key, *, certify_raw=False):
+def previous(key, *, certify_raw=False, references=()):
     """Rebuild both historical branches once. Never write into a reference trial."""
     require(key not in (BASE, prior.BASE), 'need a new paired trial')
-    bay, current, cov, reed = cove.previous(
-        key, certify_raw=certify_raw, references=(prior.BASE, BASE))
+    references = tuple(references)
+    bay, current, cov, reed, *others = cove.previous(
+        key, certify_raw=certify_raw, references=(prior.BASE, BASE, *references))
 
     def rebuild(name, source):
         report = cove.comparison(name, bay, source)
@@ -41,7 +42,8 @@ def previous(key, *, certify_raw=False):
         report = prior.comparison(name, ancestor, rebuild(name, source))
         return stored(name + '_reed', report, certify_raw and name == key)
 
-    return replay(BASE, reed), replay(key, current)
+    return tuple(replay(name, source) for name, source in zip(
+        (BASE, key, *references), (reed, current, *others), strict=True))
 
 
 def comparison(key, base, new):
