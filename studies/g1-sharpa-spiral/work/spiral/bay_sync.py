@@ -17,7 +17,8 @@ from hemlock_sync import (START, END, ROOT, WIND, WINDOW, camera, check, digest,
                           require, video, view)
 
 
-def layout(frame, before, after, report, badge=fine_badge, *, highlight_index=False):
+def layout(frame, before, after, report, badge=fine_badge, *, highlight_index=False,
+           show_index_slip=False):
     """Retain both native measurements and the complete 500 Hz trajectory RMS."""
     draw = ImageDraw.Draw(frame)
     draw.rectangle((350, 28, 1340, 82), fill=bg)
@@ -35,6 +36,8 @@ def layout(frame, before, after, report, badge=fine_badge, *, highlight_index=Fa
              ('剪断前最低张力 mN', 'precut_minima_N', 1000., 3),
              ('绕带右食指滑移 mm', 'right_mm', 1., 4),
              ('第四次左中指滑移 mm', 'middle_mm', 1., 4)]
+    if show_index_slip:
+        items[-1] = ('绕带左食指滑移 mm', 'left_index_mm', 1., 5)
     for j, step in enumerate(STEPS):
         x = 1323 + 222*j
         label(draw, x, 197, f'{step:.2f} ms', 21, white, True, 'mm')
@@ -104,7 +107,8 @@ def unload_movie(key, path, report, main, z, before, after):
     print(path, '240 frames and 60 source frames verified')
 
 
-def run(key, *, compare=comparison, badge=fine_badge, deltas=differences, highlight_index=False):
+def run(key, *, compare=comparison, badge=fine_badge, deltas=differences, highlight_index=False,
+        show_index_slip=False):
     report = compare(ROOT, key)
     baseline = report['baseline']
     dest, a, z = load_pair(key)
@@ -112,6 +116,8 @@ def run(key, *, compare=comparison, badge=fine_badge, deltas=differences, highli
     unloads = {'before': [], 'after': []}
     before, after = (dict(middle_mm=[], right_mm=[], precut_minima_N=[],
                           full_rms_rad_s3=[], solver_gap_mm=[]) for _ in range(2))
+    if show_index_slip:
+        before['left_index_mm'], after['left_index_mm'] = [], []
     for i, pair in enumerate(report['pairs']):
         hz, suffix = HZ[i], ('', 'Half')[i]
         require(pair['gates'] and all(pair['gates'].values()) and pair['dt_ms'] == STEPS[i],
@@ -129,6 +135,8 @@ def run(key, *, compare=comparison, badge=fine_badge, deltas=differences, highli
                 unloads[role].append(events)
                 values['middle_mm'].append(row['middle']['path_mm'])
                 values['right_mm'].append(row['right_mm'])
+                if show_index_slip:
+                    values['left_index_mm'].append(pair[role]['path_mm'][4])
                 values['precut_minima_N'].append(row['precut_minima_N'])
                 values['full_rms_rad_s3'].append(row['full_rms_rad_s3'])
                 gap = surface(name + suffix, hz, data['cmc_history'], pair[role])
@@ -163,7 +171,8 @@ def run(key, *, compare=comparison, badge=fine_badge, deltas=differences, highli
                 sim = view(renderer, z, j, camera(222, 41, .456, center))
                 frame = transfer_layout(k, ref[(k-START)//4], sim, loads, force[k-START, 1],
                                         bounds, rms, minima, peaks)
-                layout(frame, before, after, report, badge, highlight_index=highlight_index)
+                layout(frame, before, after, report, badge, highlight_index=highlight_index,
+                       show_index_slip=show_index_slip)
                 if k in (1168, 1177, 1189, 1191, 1192, 1195, 1197, 1214, 1251):
                     frame.resize((1152, 648)).save(dest/f'transfer{k}.jpg', quality=95)
                 writer.send(frame.tobytes())

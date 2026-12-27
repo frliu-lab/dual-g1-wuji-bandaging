@@ -26,7 +26,8 @@ def event(touch, hz):
     return row
 
 
-def deltas(report):
+def measures(report):
+    """Shared native indicators, before applying the release's force targets."""
     fields = previous_fields(report)
     handoff, loads = [], []
     for p, hz in zip(report['pairs'], RATES, strict=True):
@@ -39,10 +40,17 @@ def deltas(report):
                     and WINDOW[0] <= row['time_s'] < WINDOW[1], 'fourth handoff peak')
         handoff.append(dict(hz=hz, before=old, after=new))
         a, b = (event(p[r+'_touchdown'], hz) for r in ROLES)
-        require(hz != 2000 or b['first_N'] < a['first_N'], 'coarse first force did not drop')
         loads.append(dict(hz=hz, before=a, after=b,
                           change_pct=100.*(b['first_N']/a['first_N']-1.)))
     return dict(**fields, native_handoff=handoff, index_touchdown=loads)
+
+
+def deltas(report):
+    fields = measures(report)
+    coarse = fields['index_touchdown'][0]
+    require(coarse['after']['first_N'] < coarse['before']['first_N'],
+            'coarse first force did not drop')
+    return fields
 
 
 def comparison(folder, key):
@@ -76,11 +84,11 @@ def verify_badges(folder, key, local):
     check_badges(folder, key, local, compare=comparison, metrics=deltas)
 
 
-def badge(draw, report, x, y, field='first_N'):
+def badge(draw, report, x, y, field='first_N', *, metrics=deltas):
     if field == 'cut_mN':
         return cut_badge(draw, report, x, y, field)
     require(field in ('first_N','gap_um'), 'unsupported comparison')
-    data = deltas(report)
+    data = metrics(report)
     if field == 'gap_um':
         label(draw, x, y, '最小间距变化   μm', 22, white, True)
         for i, diff in enumerate(data['solver_gap_change_um']):

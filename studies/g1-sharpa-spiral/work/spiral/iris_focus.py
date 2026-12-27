@@ -25,10 +25,10 @@ def waveform(trace, hz, touch):
     return offsets*1000./hz, force
 
 
-def describe(key, report):
+def describe(key, report, *, metrics=deltas):
     # Retain the source, pose, time and native jerk checks from the previous replay.
     info, _ = replay.describe(key, report)
-    loads = deltas(report)['index_touchdown']
+    loads = metrics(report)['index_touchdown']
     traces = []
     for g, p, row, suffix in zip(info['grids'], report['pairs'], loads, VERSIONS, strict=True):
         hz = g['hz']
@@ -54,8 +54,9 @@ def xp(x, ms):
     return x+245+633*(ms-a)/(b-a)
 
 
-def chart(info, traces):
-    layer = replay.header(info, '紫色标记左食指，画面同步显示两种步长的接卷动作')
+def chart(info, traces, *, legend='紫色标记左食指，画面同步显示两种步长的接卷动作',
+          footer=None):
+    layer = replay.header(info, legend)
     draw = ImageDraw.Draw(layer)
     top = info['force_limit_N']
     for x, g, curves, color in zip(COLS, info['grids'], traces, COLORS, strict=True):
@@ -84,8 +85,11 @@ def chart(info, traces):
             draw.ellipse((u-5, v-5, u+5, v+5), fill=white)
         for tick in range(WINDOW_MS[0], WINDOW_MS[1]+1, 4):
             label(draw, round(xp(x,tick)), 987, f'{tick} ms', 18, muted, False, 'mm')
-    label(draw, 36, 1041, '每条曲线以自身初触时刻为零点。白点为首次受力，竖线跟随画面时间。', 21, muted)
-    label(draw, 1884, 1041, '真人按原帧慢放，机器人每秒取 100 个仿真姿态。', 21, muted, False, 'rm')
+    if footer:
+        footer(draw, info)
+    else:
+        label(draw, 36, 1041, '每条曲线以自身初触时刻为零点。白点为首次受力，竖线跟随画面时间。', 21, muted)
+        label(draw, 1884, 1041, '真人按原帧慢放，机器人每秒取 100 个仿真姿态。', 21, muted, False, 'rm')
     return layer
 
 

@@ -57,6 +57,14 @@ class TransferSupport:
     close_middle shares a fraction of this standoff with the next
     receiving pad while the index settles on the reel. middle_lag_ms
     shortens the ramp to focus that correction near contact.
+    seat_follow feeds the measured pad standoff into an axial motion
+    after the receiver has landed. seat_rise_ms sets time to full travel.
+    seat_recovery_ms shortens the return ramp so the opposed pads can
+    share the load from a neutral pose.
+    seat_opposition offsets the incoming thumb along its pad normal
+    as a fraction of the measured index standoff.
+    seat_lead sets the share of travel prepared on the unloaded side.
+    seam_pitch (degrees) tilts the left tripod for a shallow seam.
     shear_seat advances the scissors along their closing axis in mm.
     shear_lag briefly holds the moving handle back in mm before closing.
     thumb_space is an extra CMC abduction offset in degrees. touch_ms is
@@ -114,6 +122,7 @@ class TransferSupport:
     names+=('seat_cushion','free_ms','pass_room','finish_draw','late_onset','wrist_space','edge_follow','edge_tilt')
     names+=('hold_room','rest_room','carry_lift','opposed_travel')
     names+=('close_gain','close_limit','return_ms','rise_lag_ms','close_middle','middle_lag_ms')
+    names+=('seat_follow','seat_recovery_ms','seat_rise_ms','seat_opposition','seam_pitch','seat_lead')
 
 
     def __init__(self,params):
@@ -141,6 +150,11 @@ class TransferSupport:
                 0. <= self.return_ms <= 12. and 0. <= self.rise_lag_ms <= 5. and
                 abs(self.close_middle)<=2. and (not self.close_middle or self.close_gain) and
                 0.<=self.middle_lag_ms<=14. and (not self.middle_lag_ms or self.close_middle) and
+                0.<=self.seat_follow<=8. and (not self.seat_follow or self.close_gain) and
+                0.<=self.seat_recovery_ms<=58. and (not self.seat_recovery_ms or self.seat_follow) and
+                (not self.seat_rise_ms or self.seat_follow and 20.<=self.seat_rise_ms<=44.) and
+                abs(self.seat_opposition)<=.30 and (not self.seat_opposition or self.seat_follow) and
+                0.<=self.seat_lead<=1. and (not self.seat_lead or self.seat_follow) and
                 (not self.close_gain or self.arrival_trim and self.close_limit)):
             raise ValueError('invalid index standoff')
         self.close_mm=0.
@@ -164,6 +178,10 @@ class TransferSupport:
             raise ValueError('invalid wrist clearance')
         if not 0. <= self.edge_follow <= 1.5:
             raise ValueError('invalid edge alignment gain')
+        if self.seam_pitch and (not self.edge_follow or self.edge_tilt or abs(self.seam_pitch)>.18
+                                or not 0. <= self.cut_tilt+self.seam_pitch <= .65):
+            raise ValueError('invalid seam pitch correction')
+        self.seam_weight=0.
         if self.edge_tilt and (not self.edge_follow or abs(self.edge_tilt)>.18
                                or not 0. <= self.cut_tilt+self.edge_tilt <= .65):
             raise ValueError('invalid conditional edge tilt')
@@ -458,6 +476,11 @@ class TransferSupport:
         if self.finish_draw and 14.96<t<15.19:
             self.draw_m+=.001*self.finish_draw*smooth((t-14.96)/.060)*smooth((15.19-t)/.14)
         self.cut_angle=np.deg2rad(self.cut_tilt)*smooth((t-14.69)/.18)*smooth((15.38-t)/.254)
+        if self.seam_weight and t>14.710:
+            # Correct reel pitch with the left pad tripod. Take up a
+            # shallowly inserted edge even inside the shear's dead band.
+            aim=smooth((t-14.710)/.155)*smooth((15.38-t)/.254)
+            self.cut_angle+=np.deg2rad(self.seam_pitch)*self.seam_weight*aim
         self.seat_m=.001*self.shear_seat*smooth((t-14.50)/.32)*smooth((15.50-t)/.32)
         # Retain a little more travel for the index and middle fingers
         # near closure. The thumb still follows the fixed handle.
@@ -562,6 +585,8 @@ class TransferSupport:
         # 4.80 mm weighted centreline measured on the reference cutting stroke.
         # Ignore small variations inside the normal seating range.
         offset=4.80-float(x_mm@np.array([.25,.5,.25]))
+        if self.seam_pitch:
+            self.seam_weight=smooth(offset/.060)
         self.edge_shift_mm=min(.52, self.edge_follow*offset*smooth((offset-.08)/.12))
 
     def guide_shear(self,correction,closing):
@@ -612,6 +637,24 @@ class TransferSupport:
                     delay=.001*self.middle_lag_ms
                     share=smooth((t-6.294-delay)/(.022-delay))*smooth((6.369-t)/.044)
                     self.mid_touch+=.001*self.close_mm*self.close_middle*share
+                if self.seat_follow:
+                    # Offset inward sliding during load transfer. Leave the
+                    # initial contact approach and friction law unchanged.
+                    rise=.001*(self.seat_rise_ms or 44.)
+                    earlier=.001*self.seat_recovery_ms
+                    end=6.456-(.044-rise)-earlier
+                    travel=smooth((t-6.318)/rise)
+                    if self.seat_lead:
+                        # Centre the stroke about the nominal grasp so the
+                        # loaded pad need not reverse the whole excursion.
+                        travel-=self.seat_lead*smooth((t-6.299)/.019)
+                    seat=travel*smooth((end-t)/(.088-earlier))
+                    self.left_axis+=.001*self.close_mm*self.seat_follow*seat
+                    if self.seat_opposition:
+                        # Approach the opposite side only after the index
+                        # and middle pads have finished their approach.
+                        anchor=smooth((t-6.340)/.040)*smooth((6.454-t)/.068)
+                        self.soft_touch+=.001*self.close_mm*self.seat_opposition*anchor
 
     def guide(self,correction,A,normal):
         if self.pivot:
