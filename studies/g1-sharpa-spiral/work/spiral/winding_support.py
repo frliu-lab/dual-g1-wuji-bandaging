@@ -130,7 +130,7 @@ class TransferSupport:
     names+=('hold_room','rest_room','carry_lift','opposed_travel')
     names+=('close_gain','close_limit','return_ms','rise_lag_ms','close_middle','middle_lag_ms')
     names+=('seat_follow','seat_recovery_ms','seat_rise_ms','seat_opposition','seam_pitch','seat_lead')
-    names+=('pad_ease','donor_follow','body_reach','body_sway','body_wrap','body_finish','web_lead','web_onset')
+    names+=('pad_ease','donor_follow','body_reach','body_sway','body_wrap','body_finish','web_lead','web_onset','body_flow','body_smooth','body_map','body_balance')
 
 
     def __init__(self,params):
@@ -165,6 +165,14 @@ class TransferSupport:
                 0.<=self.seat_lead<=1. and (not self.seat_lead or self.seat_follow) and
                 (not self.close_gain or self.arrival_trim and self.close_limit)):
             raise ValueError('invalid index standoff')
+        if not 0. <= self.body_balance <= 1. or (self.body_balance and not self.body_flow):
+            raise ValueError('invalid pelvis balance')
+        if not 0. <= self.body_map <= 1. or (self.body_map and not self.body_flow):
+            raise ValueError('invalid wrist feedback transfer')
+        if self.body_smooth and (not self.body_flow or not 10.<=self.body_smooth<=150.):
+            raise ValueError('invalid coordination filter')
+        if not 0.<=self.body_flow<=1.3 or (self.body_flow and (self.body_finish or self.body_wrap)):
+            raise ValueError('invalid winding posture')
         self.close_mm=0.
         self.lead_fraction=0.
         if not (abs(self.web_lead)<=.060 and (not self.web_onset or 6.096<=self.web_onset<=6.17)):

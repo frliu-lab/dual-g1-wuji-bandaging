@@ -13,6 +13,7 @@ class WholeDrive(Drive):
         self.qdot=np.zeros(m.nv)
         self.nom=nominal[:,ai]
         self.arm_shift=None
+        self.feedback_map=None
         self.vel=np.diff(self.nom,axis=0,prepend=self.nom[:1])/dt
         self.acc=np.diff(self.vel,axis=0,append=self.vel[-1:])/dt
         self.ext=np.zeros(m.nv)
@@ -47,6 +48,10 @@ class WholeDrive(Drive):
         self.req=command[ai]
         if self.arm_shift is not None:
             self.req=self.req+self.arm_shift[self.k]
+            if self.feedback_map is not None and self.feedback_first<=self.k<self.feedback_stop:
+                extra=self.feedback_map[self.k-self.feedback_first]
+                residual=(self.req-self.nom[self.k]).reshape(2,7,1)
+                self.req=self.req+(extra@residual).ravel()
         d.qpos[:]=self.state
         d.qvel[:]=self.qdot
         mj.mj_kinematics(m,d)

@@ -215,8 +215,11 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     dense_rows=[]
     drive=Drive(dt,nom,**params,**{k:support_loop.opts[k] for k in support_loop.servo_options})
     drive.touch_ms=support_loop.touch_ms
-    if support_loop.body_sway or support_loop.body_reach or support_loop.body_wrap or support_loop.body_finish:
-        from maple_posture import prepare
+    if support_loop.body_sway or support_loop.body_reach or support_loop.body_wrap or support_loop.body_finish or support_loop.body_flow:
+        if support_loop.body_flow:
+            from cedar_posture import prepare
+        else:
+            from maple_posture import prepare
         prepare(drive,m,support_loop,qidx[finger_dynamics.ai])
     drive.rate_damping=support_loop.rate_damping
     skip=round(.04/dt)
@@ -698,6 +701,8 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             if unload_review is not None and j-warm==round(13.6/dt):
                 unload_review(save,dt,np.asarray(unload_left),np.asarray(fourth_left))
             if winding_review is not None and j-warm==round(13.6/dt):
+                if fouls:
+                    print(save, "first and deepest contacts", fouls[0], max(fouls), flush=True)
                 winding_review(save,dt,minhold,max_slip*1000,peak_load,len(fouls),
                     np.asarray(force_stats),np.asarray(slip_log),np.asarray(release_trace),
                     {k:np.asarray([x[i] for x in logs]) for k,i in [('fn',4),('grip',9),('sense',13)]})

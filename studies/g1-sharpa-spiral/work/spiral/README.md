@@ -1,5 +1,7 @@
 # Video retargeting · Single G1 with two Sharpa Wave hands
 
+**Sharpa · 连续绕带与第四次交接** | [双步长复核](CEDAR_CN.md) | [全身三视图](../../outputs/video_retarget/feed/cdi0_verified/G1_Sharpa_body.mp4) | [手部慢放](../../outputs/video_retarget/feed/cdi0_verified/Grip.mp4) | [完整包扎](../../outputs/video_retarget/feed/cdi0_verified/G1_Sharpa_spiral.mp4)
+
 **Sharpa · 第四次交接与全身协同** | [双步长复核](MAPLE_CN.md) | [全身三视图](../../outputs/video_retarget/feed/mpm2_verified/G1_Sharpa_body.mp4) | [手部慢放](../../outputs/video_retarget/feed/mpm2_verified/Grip.mp4) | [完整包扎](../../outputs/video_retarget/feed/mpm2_verified/G1_Sharpa_spiral.mp4)
 
 **Sharpa · 细步长食指滑移与初触力** | [双步长复核](LARCH_CN.md) | [手部慢放](../../outputs/video_retarget/feed/lrck2_verified/Grip.mp4) | [完整包扎](../../outputs/video_retarget/feed/lrck2_verified/G1_Sharpa_spiral.mp4)
