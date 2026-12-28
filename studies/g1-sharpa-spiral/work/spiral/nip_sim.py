@@ -215,6 +215,9 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     dense_rows=[]
     drive=Drive(dt,nom,**params,**{k:support_loop.opts[k] for k in support_loop.servo_options})
     drive.touch_ms=support_loop.touch_ms
+    if support_loop.body_sway or support_loop.body_reach or support_loop.body_wrap or support_loop.body_finish:
+        from maple_posture import prepare
+        prepare(drive,m,support_loop,qidx[finger_dynamics.ai])
     drive.rate_damping=support_loop.rate_damping
     skip=round(.04/dt)
     ik=ikpath(nom[warm::skip])
@@ -392,6 +395,13 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
                 cmd[5]+=more;cmd[4]-=more*.45
             correction=-cmd[:,None]*normal
             support_loop.guide(correction,A,normal)
+            if support_loop.web_lead and 6.095 < time_s < 6.30:
+                if abs(time_s-6.096)<.0001:
+                    support_loop.lead_in(release_trace[-round(.002/dt)][3])
+                if support_loop.lead_fraction:
+                    t0=support_loop.web_onset or 6.125
+                    tug=.001*(support_loop.web_lead*support_loop.lead_fraction)*smooth5((time_s-t0)/.048)*smooth5((t0+.129-time_s)/.066)
+                    correction[:3]+=tug*radial(phi+np.pi/2)
             if support_loop.stretch_guide:
                 correction+=support_loop.stretch_guide*radial(phi+np.pi/2)
             if support_loop.draw_m or support_loop.cut_angle:

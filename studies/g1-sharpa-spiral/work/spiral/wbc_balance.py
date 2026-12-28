@@ -19,6 +19,7 @@ class Balance:
         self.skip=round((1/rate)/dt)
         self.freq=freq
         self.posture=posture
+        self.posture_ff=None
         self.floor=feet.stance(m,d,knee)
         self.foot0=feet.foot_origins(m,d)
         self.initial=d.qpos.copy()
@@ -58,6 +59,10 @@ class Balance:
         desired=np.zeros(m.nv)
         k=self.posture
         desired[:21]=k*k*self.diff[:21]-1.85*k*d.qvel[:21]
+        if self.posture_ff is not None:
+            target=self.posture_ff[j]
+            desired[:4]+=target[:4]
+            desired[18:21]+=target[4:]
         # The twelve leg accelerations must respect both stationary contact frames.
         desired[6:18]=np.linalg.solve(J[:,6:18],anchor-J[:,:6]@desired[:6])
         u=command-nom
@@ -127,4 +132,3 @@ class Balance:
         ans.update(sole_trace=self.wlog[:self.steps],wbc_updates=np.array(self.updates),body_peaks=self.peaks,body_min=self.minima,body_steps=self.steps,
             body_peak_times=self.peak_t*self.dt-.12,body_min_times=self.mint*self.dt-.12,body_caps=self.cap,floor_z=self.floor,policy_hz=self.rate)
         return ans
-

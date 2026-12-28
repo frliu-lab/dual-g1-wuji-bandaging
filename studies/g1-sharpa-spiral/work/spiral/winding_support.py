@@ -63,6 +63,13 @@ class TransferSupport:
     share the load from a neutral pose.
     seat_opposition offsets the incoming thumb along its pad normal
     as a fraction of the measured index standoff.
+    pad_ease is the fraction of measured standoff to add during
+    early loading. The total extra stroke is bounded at 40 micrometres.
+    donor_follow is the right-pad axial stroke in mm after takeover.
+    web_lead requests a small travel in mm along the payout tangent,
+    starting at web_onset seconds relative to the start of wrapping.
+    body_reach and body_sway set the press and set-down amplitudes.
+    body_wrap covers all transfers. body_finish follows only the last arc.
     seat_lead sets the share of travel prepared on the unloaded side.
     seam_pitch (degrees) tilts the left tripod for a shallow seam.
     shear_seat advances the scissors along their closing axis in mm.
@@ -123,6 +130,7 @@ class TransferSupport:
     names+=('hold_room','rest_room','carry_lift','opposed_travel')
     names+=('close_gain','close_limit','return_ms','rise_lag_ms','close_middle','middle_lag_ms')
     names+=('seat_follow','seat_recovery_ms','seat_rise_ms','seat_opposition','seam_pitch','seat_lead')
+    names+=('pad_ease','donor_follow','body_reach','body_sway','body_wrap','body_finish','web_lead','web_onset')
 
 
     def __init__(self,params):
@@ -158,6 +166,12 @@ class TransferSupport:
                 (not self.close_gain or self.arrival_trim and self.close_limit)):
             raise ValueError('invalid index standoff')
         self.close_mm=0.
+        self.lead_fraction=0.
+        if not (abs(self.web_lead)<=.060 and (not self.web_onset or 6.096<=self.web_onset<=6.17)):
+            raise ValueError('invalid web lead')
+        if (not 0.<=self.pad_ease<=1. or not -.4<=self.donor_follow<=.4
+                or not all(0.<=w<=1.3 for w in (self.body_reach,self.body_sway,self.body_wrap,self.body_finish)) or (self.body_wrap and self.body_finish)):
+            raise ValueError('invalid pad or body travel')
         if not (0.<=self.return_room<=.08 and (self.arrival_gate==0. or .64<=self.arrival_gate<=.85)):
             raise ValueError('invalid fourth approach or thumb offset')
         if not (0.<=self.late_arrival<=4. and abs(self.late_thumb)<=1.):
@@ -349,6 +363,9 @@ class TransferSupport:
         rise=(self.pivot_rise if t>=4. else 0.) or .102
         self.pivot=.001*mm*smooth((u-.78-lag+.5*(rise-.102))/rise)*taper*ready
         self.index_axis=.001*self.catch_axis*smooth((t-4.85)/.145)*smooth((5.38-t)/.28)*ready
+        if self.donor_follow and self.close_mm and 6.62<t<6.82:
+            # Match the donor's axial motion to the rim as load falls.
+            self.index_axis-=.001*self.donor_follow*smooth((t-6.62)/.063)*smooth((6.82-t)/.120)*smooth(stable[1]/.08)
         # Take up axial travel during the third handover. Use a wider ramp
         # than the existing edge correction to limit wrist acceleration.
         if self.follow_rim:
@@ -602,6 +619,12 @@ class TransferSupport:
         if self.draw_m:
             correction[3:]+=self.draw_m*tangent
 
+    def lead_in(self,gap_mm):
+        # A shorter lead-in can leave too little web tension when the roll
+        # turns into the handoff. Sample once, before the approach, so
+        # crossing the threshold cannot chatter during pressure transfer.
+        self.lead_fraction=smooth((16.55-gap_mm)/.030)
+
     def approach_clearance(self,t,gap_mm):
         # At entry to the final approach, use the measured lead-in.
         # The gap estimate at the previous tactile tick uses measured finger
@@ -625,6 +648,10 @@ class TransferSupport:
             shape=smooth((t-6.284)/.008)*smooth((6.325-t)/.026)
             self.index_open+=.001*self.arrival_trim*self.arrival_error*shape
             if self.close_mm:
+                # Ramped relief after the receiving pad has landed.
+                # Keep the normal force law and the sensed force intact.
+                if self.pad_ease:
+                    self.index_open+=.001*self.close_mm*self.pad_ease*smooth((t-6.298)/.009)*smooth((6.338-t)/.021)
                 # Retain the approach ramp but allow the extra relief to
                 # unwind earlier so the pad stays seated during handoff.
                 fall=.026-.001*self.return_ms

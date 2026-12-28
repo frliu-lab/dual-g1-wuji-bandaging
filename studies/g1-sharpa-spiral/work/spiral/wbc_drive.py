@@ -12,6 +12,7 @@ class WholeDrive(Drive):
         self.state=d.qpos.copy()
         self.qdot=np.zeros(m.nv)
         self.nom=nominal[:,ai]
+        self.arm_shift=None
         self.vel=np.diff(self.nom,axis=0,prepend=self.nom[:1])/dt
         self.acc=np.diff(self.vel,axis=0,append=self.vel[-1:])/dt
         self.ext=np.zeros(m.nv)
@@ -44,6 +45,8 @@ class WholeDrive(Drive):
     def pose(self,command):
         self.target=command[fi]
         self.req=command[ai]
+        if self.arm_shift is not None:
+            self.req=self.req+self.arm_shift[self.k]
         d.qpos[:]=self.state
         d.qvel[:]=self.qdot
         mj.mj_kinematics(m,d)
