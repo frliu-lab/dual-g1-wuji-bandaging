@@ -216,7 +216,9 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     drive=Drive(dt,nom,**params,**{k:support_loop.opts[k] for k in support_loop.servo_options})
     drive.touch_ms=support_loop.touch_ms
     if support_loop.body_sway or support_loop.body_reach or support_loop.body_wrap or support_loop.body_finish or support_loop.body_flow:
-        if support_loop.body_flow:
+        if support_loop.body_bridge:
+            from willow_posture import prepare
+        elif support_loop.body_flow:
             from cedar_posture import prepare
         else:
             from maple_posture import prepare
@@ -377,6 +379,8 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
                 err+=balance*max(0.,demand-1.)*(goal-sense-common)
             if .38<time_s<.85:err[:3]+=blend*(goal[:3]-sense[:3]-common[:3])
             if feedback:
+                if support_loop.hold_filter_ms:
+                    support_loop.steady_error(time_s,err,stable)
                 tactile=np.clip(tactile+.041*gain*err,-.9,.9)*(goal>0)
                 command=(goal+tactile+.16*gain*err)*(goal>0)
             else:command=goal

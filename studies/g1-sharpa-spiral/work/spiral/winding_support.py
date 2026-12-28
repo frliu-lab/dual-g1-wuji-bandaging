@@ -68,6 +68,9 @@ class TransferSupport:
     donor_follow is the right-pad axial stroke in mm after takeover.
     web_lead requests a small travel in mm along the payout tangent,
     starting at web_onset seconds relative to the start of wrapping.
+    late_return_ms advances the end of the receiver reach ramp and
+    late_middle shares the measured gap with the receiving middle pad.
+    body_bridge shifts weight during the transition to the shears.
     body_reach and body_sway set the press and set-down amplitudes.
     body_wrap covers all transfers. body_finish follows only the last arc.
     seat_lead sets the share of travel prepared on the unloaded side.
@@ -130,7 +133,7 @@ class TransferSupport:
     names+=('hold_room','rest_room','carry_lift','opposed_travel')
     names+=('close_gain','close_limit','return_ms','rise_lag_ms','close_middle','middle_lag_ms')
     names+=('seat_follow','seat_recovery_ms','seat_rise_ms','seat_opposition','seam_pitch','seat_lead')
-    names+=('pad_ease','donor_follow','body_reach','body_sway','body_wrap','body_finish','web_lead','web_onset','body_flow','body_smooth','body_map','body_balance')
+    names+=('pad_ease','donor_follow','body_reach','body_sway','body_wrap','body_finish','web_lead','web_onset','body_flow','body_smooth','body_map','body_balance','late_return_ms','late_middle','body_bridge','body_dip','hold_filter_ms')
 
 
     def __init__(self,params):
@@ -165,6 +168,16 @@ class TransferSupport:
                 0.<=self.seat_lead<=1. and (not self.seat_lead or self.seat_follow) and
                 (not self.close_gain or self.arrival_trim and self.close_limit)):
             raise ValueError('invalid index standoff')
+        if not (-3. <= self.late_return_ms <= 5. and abs(self.late_middle) <= 2.
+                and (self.late_arrival or not (self.late_return_ms or self.late_middle))):
+            raise ValueError('invalid late arrival damping')
+        self.held_error = None
+        if not 0. <= self.hold_filter_ms <= 24.:
+            raise ValueError('invalid hold feedback filter')
+        if not 0. <= self.body_dip <= 1.3 or (self.body_dip and not self.body_bridge):
+            raise ValueError('invalid tool lean')
+        if not 0. <= self.body_bridge <= 1.3 or (self.body_bridge and not self.body_flow):
+            raise ValueError('invalid tool reach posture')
         if not 0. <= self.body_balance <= 1. or (self.body_balance and not self.body_flow):
             raise ValueError('invalid pelvis balance')
         if not 0. <= self.body_map <= 1. or (self.body_map and not self.body_flow):
@@ -627,6 +640,26 @@ class TransferSupport:
         if self.draw_m:
             correction[3:]+=self.draw_m*tangent
 
+    def steady_error(self,t,error,stable):
+        """Bound corrections near the sensor resolution during steady holding.
+
+        Called at 500 Hz. The estimator only changes the left-hand servo
+        input between taking the roll and cutting. A larger error can
+        bypass the lag within one update. Raw contact records are untouched.
+        """
+        if not self.hold_filter_ms or not 8.18<t<14.32 or stable[1]<.12:
+            self.held_error=None
+            return
+        target=error[3:]
+        if self.held_error is None:
+            self.held_error=target.copy()
+            return
+        gain=2./(2.+self.hold_filter_ms)
+        self.held_error+=gain*(target-self.held_error)
+        mix=smooth((t-8.18)/.18)*smooth((14.32-t)/.36)
+        # Bound the maximum lag to half a sensor increment per pad.
+        target+=mix*np.clip(self.held_error-target,-.0125,.0125)
+
     def lead_in(self,gap_mm):
         # A shorter lead-in can leave too little web tension when the roll
         # turns into the handoff. Sample once, before the approach, so
@@ -648,7 +681,12 @@ class TransferSupport:
             # gap and ease back before contact. All distances in mm.
             self.late_error=np.clip(gap_mm-(self.late_onset or .760),0.,.025)
         if self.late_error:
-            reach=smooth((t-6.284)/.008)*smooth((6.308-t)/.015)
+            # Unload the extra reach before contact. The actuator lag
+            # allows the index to keep moving as its target recedes.
+            reach=smooth((t-6.284)/.008)*smooth((6.308-.001*self.late_return_ms-t)/.015)
+            if self.late_middle:
+                cushion=smooth((t-6.294)/.022)*smooth((6.369-t)/.044)
+                self.mid_touch+=.001*self.late_middle*self.late_error*cushion
             self.index_open-=.001*self.late_arrival*self.late_error*reach
             thumb=smooth((t-6.335)/.044)*smooth((6.458-t)/.065)
             self.soft_touch+=.001*self.late_thumb*self.late_error*thumb
