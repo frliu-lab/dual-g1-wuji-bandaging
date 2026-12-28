@@ -136,6 +136,8 @@ class TransferSupport:
     names+=('pad_ease','donor_follow','body_reach','body_sway','body_wrap','body_finish','web_lead','web_onset','body_flow','body_smooth','body_map','body_balance','late_return_ms','late_middle','body_bridge','body_dip','hold_filter_ms')
 
 
+    names+=('body_follow','seat_tau_ms','carry_blend','seat_blend','pad_lag_ms','pad_start','body_pickup','seat_fade')
+
     def __init__(self,params):
         self.opts={k:float(params.pop(k,0.)) for k in self.names}
         if not np.isfinite(list(self.opts.values())).all() or self.opts['extend_trim']<0.:
@@ -172,6 +174,19 @@ class TransferSupport:
                 and (self.late_arrival or not (self.late_return_ms or self.late_middle))):
             raise ValueError('invalid late arrival damping')
         self.held_error = None
+        if not 0. <= self.body_pickup <= 1.3 or (self.body_pickup and not self.body_follow):
+            raise ValueError('invalid pickup posture')
+        if not (0. <= self.body_follow <= 1.3 and (not self.body_follow or self.body_bridge and self.body_dip)):
+            raise ValueError('invalid follow-through posture')
+        if not (0. <= self.pad_lag_ms <= 4. and (not self.pad_start or
+                self.pad_lag_ms and 6.324 <= self.pad_start <= 6.68)):
+            raise ValueError('invalid pad command easing')
+        if self.seat_fade and not (self.seat_tau_ms and 12.09 <= self.seat_fade <= 13.15):
+            raise ValueError('invalid seat fade')
+        if not (0. <= self.seat_tau_ms <= 6. and 0. <= self.carry_blend <= 1.
+                and 0. <= self.seat_blend <= 1.
+                and (not (self.seat_tau_ms or self.carry_blend or self.seat_blend) or self.touch_ms)):
+            raise ValueError('invalid tactile torque smoothing')
         if not 0. <= self.hold_filter_ms <= 24.:
             raise ValueError('invalid hold feedback filter')
         if not 0. <= self.body_dip <= 1.3 or (self.body_dip and not self.body_bridge):
@@ -639,6 +654,15 @@ class TransferSupport:
             correction[3:]+=self.cut_angle*np.cross(v/np.linalg.norm(v),arm)
         if self.draw_m:
             correction[3:]+=self.draw_m*tangent
+
+    def ease_pads(self,t,state,target,dt):
+        """Reduce steps from the 500 Hz grip target after load transfer starts."""
+        a = self.pad_start or 6.33
+        # Keep the right hand and both arm controllers on the original schedule.
+        state[:36]+=dt/(.0015+dt)*(target[:36]-state[:36])
+        weight=smooth((t-a)/.068)*smooth((7.32-t)/.28)
+        tau=.0015+.001*self.pad_lag_ms*weight
+        state[36:]+=dt/(tau+dt)*(target[36:]-state[36:])
 
     def steady_error(self,t,error,stable):
         """Bound corrections near the sensor resolution during steady holding.

@@ -215,8 +215,14 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     dense_rows=[]
     drive=Drive(dt,nom,**params,**{k:support_loop.opts[k] for k in support_loop.servo_options})
     drive.touch_ms=support_loop.touch_ms
+    drive.seat_tau_ms=support_loop.seat_tau_ms
+    drive.seat_fade=support_loop.seat_fade
+    drive.carry_blend=support_loop.carry_blend
+    drive.seat_blend=support_loop.seat_blend
     if support_loop.body_sway or support_loop.body_reach or support_loop.body_wrap or support_loop.body_finish or support_loop.body_flow:
-        if support_loop.body_bridge:
+        if support_loop.body_follow:
+            from birch_posture import prepare
+        elif support_loop.body_bridge:
             from willow_posture import prepare
         elif support_loop.body_flow:
             from cedar_posture import prepare
@@ -463,7 +469,9 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             if support_loop.spread_wrist:support_loop.distribute(direction,time_s,A,normal,Qcmd)
             support_loop.finger_target(Qcmd)
             if rotation:rotation.project(q,Qcmd,turn(time_s,support_loop.thumb_turn))
-        if support_loop.open_lag_ms:
+        if support_loop.pad_lag_ms and 6.324<time_s<7.32:
+            support_loop.ease_pads(time_s,Q1,Qcmd,dt)
+        elif support_loop.open_lag_ms:
             support_loop.approach_target(Q1,Qcmd,dt,time_s+pre)
         else:
             Q1+=dt/(.0015+dt)*(Qcmd-Q1)

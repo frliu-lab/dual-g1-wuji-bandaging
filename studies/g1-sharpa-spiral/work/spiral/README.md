@@ -1,5 +1,7 @@
 # Video retargeting · Single G1 with two Sharpa Wave hands
 
+**Sharpa · 接卷减震与放剪回撤** | [双步长复核](BIRCH_CN.md) | [全身对比](../../outputs/video_retarget/feed/bte1_verified/G1_Sharpa_posture.mp4) · [全身三视图](../../outputs/video_retarget/feed/bte1_verified/G1_Sharpa_body.mp4) · [手部慢放](../../outputs/video_retarget/feed/bte1_verified/Grip.mp4)
+
 **Sharpa · 左手接卷与全身取剪** | [双步长复核](WILLOW_CN.md) | [取剪全身对比](../../outputs/video_retarget/feed/wlc3_verified/G1_Sharpa_posture.mp4) | [全身三视图](../../outputs/video_retarget/feed/wlc3_verified/G1_Sharpa_body.mp4) | [手部慢放](../../outputs/video_retarget/feed/wlc3_verified/Grip.mp4) | [完整包扎](../../outputs/video_retarget/feed/wlc3_verified/G1_Sharpa_spiral.mp4)
 
 **Sharpa · 连续绕带与第四次交接** | [双步长复核](CEDAR_CN.md) | [全身三视图](../../outputs/video_retarget/feed/cdi0_verified/G1_Sharpa_body.mp4) | [手部慢放](../../outputs/video_retarget/feed/cdi0_verified/Grip.mp4) | [完整包扎](../../outputs/video_retarget/feed/cdi0_verified/G1_Sharpa_spiral.mp4)

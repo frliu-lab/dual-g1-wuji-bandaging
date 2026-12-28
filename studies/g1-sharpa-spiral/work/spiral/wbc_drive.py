@@ -21,6 +21,7 @@ class WholeDrive(Drive):
         self.push=push
         self.touch_ms=0.
         self.touch_state=np.zeros(22)
+        self.seat_tau_ms=self.carry_blend=self.seat_blend=self.seat_fade=0.
         self.rate_damping=0.
         self.rate_state=np.zeros(22)
         self.release_damping=release_damping
@@ -174,7 +175,14 @@ class WholeDrive(Drive):
         # the left hand gradually. The plant still sees the instantaneous wrench.
         from winding_support import smooth
         x=touch[22:]
-        self.touch_state+=self.dt/(.001*self.touch_ms+self.dt)*(x-self.touch_state)
+        # Change the cancellation torque only after the first contact impulse.
+        # This is the causal servo state, never a filter on the output trajectory.
+        ms=self.touch_ms
+        if getattr(self,'seat_tau_ms',0.) and 11.924<t<13.15:
+            fade=getattr(self,'seat_fade',0.)
+            tail=smooth((fade-t)/.10) if fade else smooth((13.15-t)/.36)
+            ms+=self.seat_tau_ms*smooth((t-11.924)/.04)*tail
+        self.touch_state+=self.dt/(.001*ms+self.dt)*(x-self.touch_state)
         if 11.56<t<12.96:
             w=smooth((t-11.56)/.14)*smooth((12.96-t)/.26)
             x+=w*(self.touch_state-x)
@@ -187,6 +195,12 @@ class WholeDrive(Drive):
                 x[:13]+=weight*(self.touch_state[:13]-x[:13])
         elif getattr(self,'release_blend',0.):
             x+=self.release_blend*release_window(t)*(self.touch_state-x)
+        if getattr(self,'carry_blend',0.) and 12.96<t<20.86:
+            w=smooth((t-12.96)/.32)*smooth((20.86-t)/.18)
+            x+=self.carry_blend*w*(self.touch_state-x)
+        if getattr(self,'seat_blend',0.) and 20.86<t<24.86:
+            w=smooth((t-20.86)/.16)*smooth((24.86-t)/.19)
+            x+=self.seat_blend*w*(self.touch_state-x)
 
     def export(self):
         z=super().export()
