@@ -135,7 +135,7 @@ def ikpath(nom):
         mat.append(J.T@np.linalg.inv(J@J.T+np.eye(18)*.000003**2))
     return np.array(mat)
 def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=.025,mu=1.17,brake=.25,finish=.26,boost=.18,
-             split=1.6,stiffness=1.5,adhesion=85,bend=.15,inertia=.52,extra=.70,hem=60.,tab=1.,twist=75.,soft_k=26.,axfit=1.,feed=0.,receive=0.,bias=0.,blend=.0,strict=True,feedback=True,gain=1,do_press=True,mesh=1.,toolmass=.038,toolmu=.78,disturb=0.,resistance=.45,path='seat_best',shape='pick7_ref',density=7.,padding=.00045,guard=0.,unilateral=0.,grip_shear=1.,catch=0.,trim_force=0.,compensate=0.,steer=0.,tracking=0.,tilt=0.,decay=1.70,exit_angle=0.,return_angle=0.,second_start=1.89,peel=0.,share=0.,relax=0.,tctrl=0.,activation=0.,nip=0.,flap=0.,free_margin=.00085,mid_k=0.,mid_pad=.002,dist_k=0.,dist_pad=.002,balance=0.,thumb=0.,tp_l=.002,thumb_r=0.,tp_r=.002,edge_k=0.,edge_pad=.002,across=1.,diagonal=1.,along=1.,toe=.18,buckle=1.,zone=.018,pinky=.0017,vratio=1.,base_k=5.,gesture='',extra_q='',fit='',refine=0,mc_right=0.,end_gap=.000001,unload=0.,metacarpal=0.,landing=0.,transport=0,**params):
+             split=1.6,stiffness=1.5,adhesion=85,bend=.15,inertia=.52,extra=.70,hem=60.,tab=1.,twist=75.,soft_k=26.,axfit=1.,feed=0.,receive=0.,bias=0.,blend=.0,strict=True,feedback=True,gain=1,do_press=True,mesh=1.,toolmass=.038,toolmu=.78,disturb=0.,resistance=.45,path='seat_best',shape='pick7_ref',density=7.,padding=.00045,guard=0.,unilateral=0.,grip_shear=1.,catch=0.,trim_force=0.,compensate=0.,steer=0.,tracking=0.,tilt=0.,decay=1.70,exit_angle=0.,return_angle=0.,second_start=1.89,peel=0.,share=0.,relax=0.,tctrl=0.,activation=0.,nip=0.,flap=0.,free_margin=.00085,mid_k=0.,mid_pad=.002,dist_k=0.,dist_pad=.002,balance=0.,thumb=0.,tp_l=.002,thumb_r=0.,tp_r=.002,edge_k=0.,edge_pad=.002,across=1.,diagonal=1.,along=1.,toe=.18,buckle=1.,zone=.018,pinky=.0017,vratio=1.,base_k=5.,gesture='',extra_q='',fit='',refine=0,mc_right=0.,end_gap=.000001,unload=0.,metacarpal=0.,landing=0.,transport=0,approach_predict_ms=0.,cushion_speed=0.,cushion_lead_ms=0.,index_yield=0.,**params):
     d.qpos[:]=m.qpos0
     d.qvel[:]=0
     plan=mj.MjData(m)
@@ -367,7 +367,17 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             goal*=scl
             support_loop.load(time_s,t_mem,goal,stable)
             if (support_loop.arrival_trim or support_loop.late_arrival or support_loop.late_thumb) and 6.283<time_s<6.458:
-                support_loop.approach_clearance(time_s,release_trace[-round(.002/dt)][3])
+                gap_mm=release_trace[-round(.002/dt)][3]
+                if approach_predict_ms and abs(time_s-6.284)<.0001:
+                    from occl_approach import approach_gap
+                    gap_mm=approach_gap(release_trace[-round(.006/dt)][3],gap_mm,approach_predict_ms)
+                support_loop.approach_clearance(time_s,gap_mm)
+                if cushion_speed:
+                    from occl_approach import thumb_braking
+                    support_loop.soft_touch+=thumb_braking(time_s,cushion_speed,stable[0],cushion_lead_ms)
+                if index_yield:
+                    from occl_approach import yield_to_roll
+                    support_loop.index_open+=yield_to_roll(time_s,support_loop.late_error,index_yield)
             if catch or trim_force:
                 # Preserve axial traction when one hand releases and the
                 # uncoiling web exerts an off-centre load on the other.
@@ -743,6 +753,9 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     z.update(support_loop.export(),slip_log=np.asarray(slip_log),dense_pads=dense_pads)
     z['edge_shift_mm']=support_loop.edge_shift_mm
     z['release_trace']=np.asarray(release_trace)
+    if approach_predict_ms:z['approach_predict_ms']=approach_predict_ms
+    if cushion_speed:z.update(cushion_speed=cushion_speed,cushion_lead_ms=cushion_lead_ms)
+    if index_yield:z['index_yield']=index_yield
     if dense_pads:
         z.update(fine_nodes=np.concatenate(dense_web),fine_rows=np.asarray(dense_rows))
     if save:np.savez_compressed(work/(save+'.npz'),**z)
