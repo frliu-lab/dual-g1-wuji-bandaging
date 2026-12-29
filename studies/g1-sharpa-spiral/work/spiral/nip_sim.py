@@ -135,7 +135,7 @@ def ikpath(nom):
         mat.append(J.T@np.linalg.inv(J@J.T+np.eye(18)*.000003**2))
     return np.array(mat)
 def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=.025,mu=1.17,brake=.25,finish=.26,boost=.18,
-             split=1.6,stiffness=1.5,adhesion=85,bend=.15,inertia=.52,extra=.70,hem=60.,tab=1.,twist=75.,soft_k=26.,axfit=1.,feed=0.,receive=0.,bias=0.,blend=.0,strict=True,feedback=True,gain=1,do_press=True,mesh=1.,toolmass=.038,toolmu=.78,disturb=0.,resistance=.45,path='seat_best',shape='pick7_ref',density=7.,padding=.00045,guard=0.,unilateral=0.,grip_shear=1.,catch=0.,trim_force=0.,compensate=0.,steer=0.,tracking=0.,tilt=0.,decay=1.70,exit_angle=0.,return_angle=0.,second_start=1.89,peel=0.,share=0.,relax=0.,tctrl=0.,activation=0.,nip=0.,flap=0.,free_margin=.00085,mid_k=0.,mid_pad=.002,dist_k=0.,dist_pad=.002,balance=0.,thumb=0.,tp_l=.002,thumb_r=0.,tp_r=.002,edge_k=0.,edge_pad=.002,across=1.,diagonal=1.,along=1.,toe=.18,buckle=1.,zone=.018,pinky=.0017,vratio=1.,base_k=5.,gesture='',extra_q='',fit='',refine=0,mc_right=0.,end_gap=.000001,unload=0.,metacarpal=0.,landing=0.,transport=0,approach_predict_ms=0.,cushion_speed=0.,cushion_lead_ms=0.,index_yield=0.,**params):
+             split=1.6,stiffness=1.5,adhesion=85,bend=.15,inertia=.52,extra=.70,hem=60.,tab=1.,twist=75.,soft_k=26.,axfit=1.,feed=0.,receive=0.,bias=0.,blend=.0,strict=True,feedback=True,gain=1,do_press=True,mesh=1.,toolmass=.038,toolmu=.78,disturb=0.,resistance=.45,path='seat_best',shape='pick7_ref',density=7.,padding=.00045,guard=0.,unilateral=0.,grip_shear=1.,catch=0.,trim_force=0.,compensate=0.,steer=0.,tracking=0.,tilt=0.,decay=1.70,exit_angle=0.,return_angle=0.,second_start=1.89,peel=0.,share=0.,relax=0.,tctrl=0.,activation=0.,nip=0.,flap=0.,free_margin=.00085,mid_k=0.,mid_pad=.002,dist_k=0.,dist_pad=.002,balance=0.,thumb=0.,tp_l=.002,thumb_r=0.,tp_r=.002,edge_k=0.,edge_pad=.002,across=1.,diagonal=1.,along=1.,toe=.18,buckle=1.,zone=.018,pinky=.0017,vratio=1.,base_k=5.,gesture='',extra_q='',fit='',refine=0,mc_right=0.,end_gap=.000001,unload=0.,metacarpal=0.,landing=0.,transport=0,approach_predict_ms=0.,cushion_speed=0.,cushion_lead_ms=0.,index_yield=0.,pad_servo='',level_feedback=False,**params):
     d.qpos[:]=m.qpos0
     d.qvel[:]=0
     plan=mj.MjData(m)
@@ -162,6 +162,9 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     pickup_review=params.pop('pickup_review',None)
     unload_review=params.pop('unload_review',None)
     support_loop=TransferSupport(params)
+    if pad_servo:
+        from relay_servo import receive as pad_receive, parse as pad_parse
+        pad_params=pad_parse(pad_servo)
     if support_loop.wrist_space or support_loop.ease_place or support_loop.ease_donor or support_loop.ease_first or support_loop.thumb_margin or support_loop.palm_bias or support_loop.pregrasp_ms or support_loop.reach_ms:
         from velvet_place import ease_plan
         def left_tripod(q, jacobian):
@@ -365,6 +368,14 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
             target_share=1.-phase_mix*(relax+share*max(0.,demand-1.)+relief)
             scl+=.002/(.002+.018)*(max(.54,target_share)-scl)
             goal*=scl
+            if level_feedback and abs(time_s-17.54)<.0001:
+                from relay_servo import level_fraction
+                seat_fraction=level_fraction(A[1])
+                old_level,old_trim=support_loop.level_deg,support_loop.place_trim
+                support_loop.level_deg=old_level+.24*seat_fraction
+                support_loop.place_trim=old_trim+.19*seat_fraction
+            if level_feedback and abs(time_s-19.)<.0001:
+                support_loop.level_deg,support_loop.place_trim=old_level,old_trim
             support_loop.load(time_s,t_mem,goal,stable)
             if (support_loop.arrival_trim or support_loop.late_arrival or support_loop.late_thumb) and 6.283<time_s<6.458:
                 gap_mm=release_trace[-round(.002/dt)][3]
@@ -378,6 +389,8 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
                 if index_yield:
                     from occl_approach import yield_to_roll
                     support_loop.index_open+=yield_to_roll(time_s,support_loop.late_error,index_yield)
+                if pad_servo:
+                    pad_receive(support_loop,pad_params,time_s,gap_mm,stable[0],sense[4])
             if catch or trim_force:
                 # Preserve axial traction when one hand releases and the
                 # uncoiling web exerts an off-centre load on the other.
@@ -756,6 +769,8 @@ def simulate(dt=.0005,save='base',end=26.4,inspect=True,probe=0.,head=380.,mass=
     if approach_predict_ms:z['approach_predict_ms']=approach_predict_ms
     if cushion_speed:z.update(cushion_speed=cushion_speed,cushion_lead_ms=cushion_lead_ms)
     if index_yield:z['index_yield']=index_yield
+    if pad_servo:z['pad_servo']=pad_servo
+    if level_feedback:z.update(level_feedback=True,seat_fraction=seat_fraction)
     if dense_pads:
         z.update(fine_nodes=np.concatenate(dense_web),fine_rows=np.asarray(dense_rows))
     if save:np.savez_compressed(work/(save+'.npz'),**z)
