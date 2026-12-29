@@ -256,7 +256,7 @@ def free_span(t,raw,vertical,cone,speed,e,h):
                 mean_vertical_N=float(vertical[take,h].mean()),
                 slip_mm=(speed[take,h,:5].sum(0)*(t[1]-t[0])*1000.).tolist())
 
-def audit(m,z):
+def audit(m,z,*,include_native=False):
     """Audit a single clock. Invalid models or malformed traces raise ValueError."""
     if hasattr(z,'files'):
         keys = ('q','v','t','raw','act','applied','ctrl','fb','slip_speed','support','unexpected')
@@ -320,4 +320,6 @@ def audit(m,z):
         if h==0 and (span['peak_cone'][4]>LIMITS['little_cone'] or
                      span['min_normal_N'][4]<LIMITS['contact_N']):
             r['failures'].append('right_little_during_release_and_approach')
+    if include_native:
+        return r,t,e,raw,speed,cone
     return r

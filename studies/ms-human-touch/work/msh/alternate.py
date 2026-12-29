@@ -112,6 +112,18 @@ class Alternate(OneWay):
                 goal[:20]+=self.withdraw(smooth((t-out)/1.05))-self.withdraw(0.)
         return goal
 
+    def load_adjustment(self,t,h):
+        return self.add
+
+    def adapt_grasp(self,t,h,ramp,target):
+        """Optional tactile controller adjustment, before the force servo."""
+
+    def preshape(self,t,h,targets):
+        """Optional adjustment of the desired finger joint angles."""
+
+    def adapt_torque(self,m,d,t,h,qs,tau):
+        """Optional adjustment before allocating muscle excitations."""
+
     def apply(self,m,d,t,feedback,period):
         mj.mju_sparse2dense(self.alloc,d.actuator_moment,d.moment_rownnz,d.moment_rowadr,d.moment_colind)
         active=np.array([mj.mju_muscleGain(d.actuator_length[i],d.actuator_velocity[i],*par)
@@ -146,10 +158,11 @@ class Alternate(OneWay):
             self.des[h]=np.sum(target*self.axes[h],axis=1)
             # Move downward shear off the little finger, opposing the change at the ring finger.
             if self.extra[h]:
-                u,v,w=self.add
+                u,v,w=self.load_adjustment(t,h)
                 target[4]+=self.extra[h]*(u*self.axes[h,4]+[0.,v if h==0 else -v,w])
                 target[0]+=self.extra[h]*u*self.axes[h,0]
                 target[3,2]-=self.extra[h]*w
+            self.adapt_grasp(t,h,ramp,target)
             error=target-self.actual[h]
             if not ramp:self.acc[h]=0.
             self.acc[h]=np.clip(self.acc[h]*(1.-self.pi_leak*period)+self.ki*period*error,-.45,.45)
@@ -158,6 +171,7 @@ class Alternate(OneWay):
             elif ret>0:action-=np.clip(self.lgain*self.offsets[h],-.6,.6)*ramp
             self.last[h]=np.sum(action*self.axes[h],axis=1)
             targets=self.finger[h,0]*(1.-reach)+self.finger[h,1]*reach
+            self.preshape(t,h,targets)
             qs=slice(h*42+20,h*42+42)
             ms=slice(43+h*81,81+h*81)
             gs=slice(38*h,38*(h+1))
@@ -170,6 +184,7 @@ class Alternate(OneWay):
                 pt=d.geom_xpos[gid]+self.shift_point[h,j]
                 mj.mj_jac(m,d,self.J,None,pt,m.geom_bodyid[gid])
                 tau+=action[j]@self.J[:,qs]
+            self.adapt_torque(m,d,t,h,qs,tau)
             seg=np.empty(6)
             for a,b in self.avoid[h]:
                 gap=mj.mj_geomDistance(m,d,a,b,.0018,seg)
@@ -215,7 +230,7 @@ def scene(hz,p):
     return m,d,ids,roll
 
 
-def run(hz=2000,*,p=None,verbose=False,stop=22.5):
+def run(hz=2000,*,p=None,verbose=False,stop=22.5,controller=Alternate):
     if p is None:
         with np.load(DIR/'grasp.npz') as f:
             p=dict(f)
@@ -223,7 +238,9 @@ def run(hz=2000,*,p=None,verbose=False,stop=22.5):
         raise ValueError('Choose the 2000 or 4000 Hz physics clock')
     dt=1./hz
     m,d,ids,roll=scene(hz,p)
-    ctl=Alternate(m,ids,p)
+    ctl=controller(m,ids,p)
+    moment=np.zeros(3)
+    use_torque=hasattr(ctl,"tactile_moment")
     sensor=Touch(m,roll,dt)
     fb=sensor.filtered.copy()
     ks=np.tile([6000.]*16+[1500.]*4,2)
@@ -260,6 +277,7 @@ def run(hz=2000,*,p=None,verbose=False,stop=22.5):
         z['slip_speed'][j]=0.
         z['cone_ratio'][j]=0.
         net.fill(0.)
+        moment.fill(0.)
         ctl.sensor_mask[:]=False
         for ci,c in enumerate(d.contact):
             a,b=c.geom
@@ -272,6 +290,8 @@ def run(hz=2000,*,p=None,verbose=False,stop=22.5):
             h,f=(2,0) if other==bench else sensor.channel_by_geom[other]
             z['support'][j,h]+=(1. if b==roll else -1.)*(wrench[:3]@c.frame[2::3])
             # Relative velocity at each loaded contact point, in the tangent plane.
+            if use_torque and h==0 and f==4:
+                moment+=(1. if b==roll else -1.)*(wrench[3:]@c.frame.reshape(3,3))
             if h<2 and f<5:net[h,f]+=(1. if b==roll else -1.)*(wrench[:3]@c.frame.reshape(3,3))
             if h<2 and f<5 and wrench[0]>.025:
                 ctl.sensor_mask[h,f]=True
@@ -283,6 +303,7 @@ def run(hz=2000,*,p=None,verbose=False,stop=22.5):
                 z['slip_speed'][j,h,f]=max(z['slip_speed'][j,h,f],speed)
                 ratio=np.linalg.norm(wrench[1:c.dim]/c.friction[:c.dim-1])/wrench[0]
                 z['cone_ratio'][j,h,f]=max(z['cone_ratio'][j,h,f],ratio)
+        if use_torque:ctl.tactile_moment(moment,dt)
         ctl.actual+=(-np.expm1(-dt/.005))*(net-ctl.actual)
         ctl.fz+=(-np.expm1(-dt/.012))*(z['support'][j,:2]-ctl.fz)
         if verbose and j%round(.25*hz)==0:
