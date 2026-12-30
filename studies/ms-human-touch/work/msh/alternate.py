@@ -265,6 +265,8 @@ def run(hz=2000,*,p=None,verbose=False,stop=22.5,controller=Alternate):
         last=qref
         qref=ctl.joints(t)
         d.qfrc_applied[ARM]=d.qfrc_bias[ARM]+ks*(qref-d.qpos[ARM])+damp*(qref-last)/dt
+        if hasattr(ctl,'steer'):
+            ctl.steer(m,d,t,roll)
         z['q'][j]=d.qpos;z['v'][j]=d.qvel;z['act'][j]=d.act;z['ctrl'][j]=d.ctrl
         z['applied'][j]=d.qfrc_applied
         mj.mj_step(m,d)
